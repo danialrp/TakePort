@@ -9,11 +9,19 @@
 
 TakePort is a native macOS app for reviewing recordings from **MoviePro** and **Final Cut Camera**. See new takes in one list, preview them on a larger screen, and keep the clips you choose in a Finder folder. Once the phone is paired and visible over Wi-Fi, you can work from the Mac without opening the iPhone share sheet.
 
-![TakePort in dark mode showing two ready clips, one buffering and two waiting](docs/TakePort.png)
+[Screenshots](#screenshots) · [Install](#install) · [Use TakePort](#use-takeport) · [How it works](#how-it-works) · [Troubleshooting](#troubleshooting) · [Developer guide](#developer-guide)
 
-*The interface above uses sample names, sizes and folders.*
+## Screenshots
 
-[Install](#install) · [Use TakePort](#use-takeport) · [How it works](#how-it-works) · [Troubleshooting](#troubleshooting) · [Developer guide](#developer-guide)
+**Browse takes over Wi-Fi.** Check which clips are ready, follow buffering progress and see where each camera app’s imports will go.
+
+![TakePort on macOS showing six MoviePro and Final Cut Camera clips, preview progress and save locations](docs/TakePort.png)
+
+**Preview before importing.** Open a ready clip, review it in the built-in player and choose **Import to Mac** to keep a copy.
+
+![TakePort playing a sample sunset clip from the preview cache with Import to Mac and Delete from iPhone controls](docs/Preview.png)
+
+*Captured in TakePort on macOS using a demo library, sample folders and a synthetic video.*
 
 ## Before you install
 
