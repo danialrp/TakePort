@@ -1,0 +1,32 @@
+name: macOS checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install tools
+        run: |
+          brew list --versions ffmpeg || brew install ffmpeg
+          brew list --versions uv || brew install uv
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv/bin/python -r requirements.txt -r requirements-dev.txt
+          uv pip check --python .venv/bin/python
+      - name: Test isolated fixtures
+        run: .venv/bin/python -m unittest -v
+      - name: Build the client without installing a login agent
+        run: |
+          export HOME="$RUNNER_TEMP/takeport-test-home"
+          mkdir -p "$HOME"
+          zsh build.sh
+          codesign --verify --strict "$HOME/Applications/TakePort.app"
+          test ! -e "$HOME/Library/LaunchAgents/com.danial.iphone-import.plist"

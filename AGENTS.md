@@ -1,0 +1,37 @@
+# TakePort agent guide
+
+This repository contains TakePort by Danial Panah. Work from the checkout root. First determine whether it is a development clone or a live installation. An installed client and LaunchAgent execute the local Python files directly. A change there may affect the next scan within 20 seconds.
+
+On a fresh checkout, follow [the setup instructions](README.md#install) through dependency installation and add requirements-dev.txt. Skip device configuration, agent installation and production deployment for routine development. The blank device.example.json is a template. Never request a user's real profile for test fixtures.
+
+## First five minutes
+
+1. Read [the user guide](README.md) and [the product requirements](specs/PRODUCT.md). Check [the data contracts](specs/CONTRACTS.md) before editing a key, filename, transport, timestamp, media rule or deletion check.
+2. On a live installation, run `.venv/bin/python tools/doctor.py`. Inspect [operations](docs/OPERATIONS.md) if it reports drift. Distinguish an offline phone from a failed installation. Check current jobs and queue before restarting anything.
+3. For the affected path, read the production code, corresponding tests and [implementation notes](docs/ARCHITECTURE.md). Reproduce the problem and record the evidence. Report in the requester’s language what you verified, what changed and what remains uncertain. Keep app text, project docs and command output in English.
+4. Use temporary directories and simulated devices for development. For scanner changes, work on an isolated copy of source and tests or follow the pause procedure. Do not edit the service in the middle of a transfer, preview or deletion.
+5. Use [the validation guide](VALIDATION.md) and [test matrix](docs/TESTING.md). Use a temporary HOME for build checks. On an authorized live deployment, rebuild for Swift, bundle metadata, icon or path changes. Rerun the doctor and confirm one full refresh in the installed app.
+
+## Product and data boundaries
+
+- Keep **TakePort**, **by Danial Panah**, the approved gold and navy mark and the English UI. Reserve gold for the app name and selected icons. Never tint the whole window with it. Preserve the selected import mode. Full temporary buffering supersedes the old preview picker.
+- Honor the configured paired serial and Network transport throughout discovery, lockdown and AFC. Never add USB fallback, auto-pairing, a LAN HTTP listener or a broad filesystem scan.
+- Manual imports are the default. An explicit checkbox opt-in covers new clips only. Never enable it as a test on the live profile. Keep the destination, queue, resumable files, history and user media intact.
+- Preview is read-only. Import is read-only on the phone. The only destructive production path is a separate, confirmed, single-clip command. Keep Cancel as the safe default. Never replay an uncertain deletion or test it on personal media. A request to implement deletion grants no permission to delete recordings.
+- Treat device identifiers, private paths, history, logs, media, loopback URLs and pairing material as sensitive. Exclude private state and build products from version control and shared reports. Keep the pairing relationship under macOS management.
+- `state/` is private runtime storage. Existing installations may also contain old scripts. Do not execute local migration or patch utilities. Use only the production and test entry points documented here. Do not purge this directory when cleaning builds.
+- Approval is required before replacing the approved artwork. Preserve the supplied source PNG. Keep user-selected Mac destinations outside the project when moving the code.
+
+## Who owns what
+
+| Work | Start with | Check before handoff |
+|---|---|---|
+| Native UI, alert, player, accessibility | Panel.swift, design/, build.sh | Manual mode, history, connected and offline states, preview, Cancel, colors, signed app |
+| Device discovery and transfers | importer.py, test_importer.py, tests/test_service.py | Network at both layers, source stability, resume, disk reserve, collisions and history |
+| Preview performance | prefetch.py, preview_store.py, tests/test_prefetch.py, tests/Playback.swift | Ordering, resume, verified local playback, free space, stalls, purge and boot isolation |
+| iPhone deletion | delete_clip.py, tests/test_delete.py, DeleteControl in Panel.swift | One exact target, current identity, lock, refusal, no retry and Mac copy preserved |
+| Deployment and troubleshooting | tools/configure.py, install_agent.py, build.sh, tools/doctor.py | Paths in live job and signed bundle, dependencies, history integrity, actual refresh |
+
+## Completion criteria
+
+Report the tests run, device versus simulated coverage and unresolved limitations separately. Never infer completed playback from a window opening or a deletion from a button click. Update the product and technical specs with behavior changes, document deployment changes, and append dated evidence to VALIDATION.md for new measurements. Preserve earlier measurements with their version and conditions. Keep user media out of reports.

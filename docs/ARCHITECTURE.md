@@ -1,0 +1,48 @@
+# How TakePort works
+
+## Process map
+
+```text
+macOS launchd → .venv/bin/python importer.py → paired iPhone over Network
+                       ↕                           ↕
+              state/ and SQLite          House Arrest + AFC Documents
+                       ↕                           ↕
+TakePort.app → Panel.swift → prefetch.py → verified temp file → AVPlayer
+                 └─ confirmed action → delete_clip.py → one device file
+```
+
+The installed app reads TakePortProjectRoot from its signed Info.plist. The build records the current project directory there. Python modules derive the same root from their own file path. The LaunchAgent is generated from install_agent.py. A scanner starts at login, on the 20-second schedule or when Refresh asks launchctl to kickstart the job. The app can close while the scanner remains available. The user-facing name and the older launchd label deliberately differ.
+
+## Import pipeline
+
+1. Take an exclusive nonblocking lock. Exit quietly on contention or pause. Resolve the configured destination and create .incoming there. Record a live PID for progress reporting.
+2. Match the configured serial in the Network inventory. Connect without auto-pairing. Check transport on the phone and each app service. Scope each session to the app's shared Documents tree. Build the catalog and a snapshot of outstanding requests. Preserve cached data on scan errors.
+3. Match the version key to the queue or automatic cutoff. Wait eight seconds if any pending item is less than 30 seconds old. Skip if metadata has changed or the modification is less than 15 seconds old. A MoviePro MOV with a trailing eight-byte empty wide atom is treated as still recording. This is an observed heuristic, so retain stability and content checks.
+4. Require remaining bytes plus 15 GiB free. Compare the last 64 KiB of an existing partial with the source before appending. Read at most 4 MiB per iteration with a 45-second read timeout. Recheck permission and pause between reads. The scanner has a 240-second watchdog reset by transfer progress.
+5. Flush, fsync and recheck source version. Compare size and the device AFC SHA-1 checksum. Use ffprobe with local file protocol only and require a video stream with positive duration. Preserve modification time. Record SHA-256 for local comparisons. File identity and content integrity are separate checks.
+6. Check permission again. Publish via a hard link with a collision suffix when needed. Commit the import and destination together. Rebuild the history view. Clear the completed request. Only a successful scan of both apps can retire obsolete selections from the original snapshot.
+
+## Preview and performance in 1.3
+
+Panel.swift starts one prefetch.py worker when the window opens. A separate process lock prevents duplicate readers. The worker monitors its parent, handles a single clip at a time and yields to imports. It reads the last catalog in decreasing creation time, skips locally saved copies and promotes the open player selection. A partial stays under the same version key after a priority change or connection failure. The worker retries transient preview failures after a delay. It never creates import requests.
+
+The worker enforces the same paired serial, Network checks, media version, allowed app and recording-stability checks as the scanner. It writes up to 4 MiB per read and resumes at the exact existing length. It validates the complete local SHA-1 against AFC, checks final metadata and publishes via atomic rename. A short-lived store lock protects creation, publication and cleanup. A fresh catalog check under that lock prevents an obsolete download from republishing after deletion. Low disk space pauses a candidate to maintain the 15 GiB reserve.
+
+The native player waits for Ready and uses a local file URL. There is no Wi-Fi dependency during playback. Partial files are never played. No HTTP server is needed. The historical preview.py and HTTP tests remain for comparisons only. The old Quick Start and Smooth settings are no longer used. Closing the preview clears focus without cancelling the background queue.
+
+A normal Import can copy a ready preview into a new .incoming file and verify the result against the live source. The scanner still validates media and records a durable import. Cache cleanup cannot remove the published copy. An existing import partial follows the regular resume pipeline.
+
+preview_store.py isolates bytes by macOS user and boot session. The scanner clears previous boot media on startup, including offline runs. A successful catalog update removes vanished and superseded IDs. Verified deletion drops complete and partial data immediately. If an earlier crash left data behind, the next successful catalog reconciliation removes it. An open file descriptor may briefly retain disk blocks until the reader closes.
+
+## Deletion boundary
+
+Only the Swift confirmation launches delete_clip.py. It tries the scanner lock for up to five seconds, exits early during active transfer contention and uses a 22-second execution timeout. A catalog match requires exactly one ID, known bundle, label, basename and allowed path. The helper checks the paired Network session, folder types, regular-file type, metadata, age, MoviePro recording marker and explicit queue. It rechecks metadata after 350 ms.
+
+The command issues one nonrecursive AFC remove and verifies absence with both exists and the parent directory listing. Only then does it update the catalog. There is no transaction spanning the last stat and device removal. A disconnect or a failed catalog write may leave an ambiguous result. Refresh, compare the phone list and report uncertainty. Never issue a second deletion automatically. History, Mac files and the automatic import flag are outside this operation.
+
+## Maintenance notes
+
+- Treat the installed app, Python environment and loaded agent as one deployment. A rebuilt app cannot repair an old launchd job.
+- Production imports run the project files. A repository checkout with a different schema or file naming convention can affect live data immediately.
+- audit.py is a strict historical comparison tool. It can report an expected failure on an unimported clip in manual mode. It reads remote content and requires a reachable phone. Use tools/doctor.py for local health checks.
+- Tests in test_importer.py provide the shared Phone fixture. Keep it discoverable when reorganizing tests. tests/bench.py loads its subject as executable Python. Use trusted local modules only.

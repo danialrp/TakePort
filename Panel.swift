@@ -1,0 +1,601 @@
+import SwiftUI
+import AppKit
+import AVKit
+
+let fm = FileManager.default
+let home = fm.homeDirectoryForCurrentUser
+// build.sh records the source root in the signed app bundle at build time.
+let base = URL(fileURLWithPath: Bundle.main.object(forInfoDictionaryKey:"TakePortProjectRoot") as! String, isDirectory:true)
+func file(_ name:String) -> URL { base.appendingPathComponent("state/"+name) }
+func read<T:Decodable>(_ name:String) -> T? {
+    guard let d = try? Data(contentsOf:file(name)) else {return nil}
+    return try? JSONDecoder().decode(T.self,from:d)
+}
+func bytes(_ n:Int64) -> String { ByteCountFormatter.string(fromByteCount:n,countStyle:.file) }
+func stamp(_ t:Double) -> String {
+    let f=DateFormatter()
+    f.dateFormat="yyyy-MM-dd  HH:mm:ss"
+    f.locale=Locale(identifier:"en_US_POSIX")
+    return f.string(from:Date(timeIntervalSince1970:t))
+}
+struct Item:Codable,Identifiable {
+    let id,app,name,path,via:String
+    let time,seconds:Double
+    let size:Int64
+    let trash:String?
+    var exists:Bool {fm.fileExists(atPath:path)}
+}
+struct Last:Decodable {let connection:String; let errors:Int; let checked:Double}
+struct Run:Decodable { let pid:Int32 }
+struct Transfer:Decodable {let name,app:String; let done,total:Int64}
+struct Clip: Decodable,Identifiable {
+    let id,app,name,path:String
+    let size:Int64
+    let time:Double
+    let imported:Bool
+    var request:URL {file("request-"+id)}
+}
+enum Brand {
+    static let deepGold = Color(red:0.55,green:0.37,blue:0.0)
+    static let gold = Color(red:1,green:0.77,blue:0.12)
+    static let icon = NSImage(contentsOf:Bundle.main.url(forResource:"TakePortMark",withExtension:"png")!)!
+}
+struct ImportButton: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.colorScheme) private var scheme
+    func makeBody(configuration: Configuration) -> some View {
+        let text = scheme == .dark
+            ? Color(red:0.61,green:0.80,blue:1)
+            : Color(red:0.02,green:0.28,blue:0.58)
+        return configuration.label.fontWeight(.medium)
+            .foregroundStyle(enabled ? text : Color.secondary)
+            .padding(.horizontal,14).padding(.vertical,4)
+            .background((enabled ? Color.blue : Color.secondary)
+                .opacity(configuration.isPressed ? 0.24 : (scheme == .dark ? 0.16 : 0.11)),
+                in:RoundedRectangle(cornerRadius:7))
+            .contentShape(Rectangle())
+    }
+}
+struct DeleteControl: View {
+    let clip:Clip
+    let compact:Bool
+    let confirmed:()->Void
+    @State private var asking=false
+    var warning:String {
+        let source="“\(clip.name)” • \(clip.app) • \(bytes(clip.size))\n\(clip.path)"
+        return source+"\n\nThis permanently deletes the original from your iPhone. There is no undo in TakePort. Any Mac copy stays untouched."
+    }
+    var body: some View {
+        Button {
+            asking=true
+        } label:{
+            if compact {
+                Image(systemName:"trash").frame(width:24,height:24).contentShape(Rectangle())
+            } else {
+                Label("Delete from iPhone…",systemImage:"trash")
+            }
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.red)
+        .accessibilityLabel("Delete "+clip.name+" from iPhone")
+        .help("Delete from iPhone…")
+        .alert("Delete from iPhone?",isPresented:$asking) {
+            Button("Cancel",role:.cancel){}.keyboardShortcut(.defaultAction)
+            Button("Delete from iPhone",role:.destructive){confirmed()}
+        } message:{
+            Text(verbatim: warning)
+        }
+    }
+}
+struct CacheEntry:Decodable {
+    let phase:String
+    let done:Int64
+    func label(_ size:Int64)->String {
+        if phase=="Buffering" {return "Buffering  \(min(99,Int(100*Double(done)/Double(max(1,size)))))%"}
+        if phase=="Ready" {return "Ready"}
+        if done>0 && phase != "Verifying" {return "\(phase)  \(Int(100*Double(done)/Double(max(1,size))))%"}
+        return phase
+    }
+}
+struct CacheSnapshot:Decodable {
+    let pid:Int32
+    let boot:String
+    let entries:[String:CacheEntry]
+    func url(_ clip:Clip)->URL? {
+        guard entries[clip.id]?.phase=="Ready", UUID(uuidString:boot) != nil,
+              clip.id.count==64,clip.id.allSatisfy({$0.isHexDigit}) else {return nil}
+        let ext=(clip.name as NSString).pathExtension.lowercased()
+        guard ["mov","mp4","m4v","mxf"].contains(ext) else {return nil}
+        let url=fm.temporaryDirectory.appendingPathComponent("com.danial.takeport.previews")
+            .appendingPathComponent(boot).appendingPathComponent(clip.id+"."+ext)
+        guard let attrs=try? fm.attributesOfItem(atPath:url.path),
+              attrs[.type] as? FileAttributeType == .typeRegular,
+              (attrs[.size] as? NSNumber)?.int64Value==clip.size else{return nil}
+        return url
+    }
+}
+struct PlayerSurface:NSViewRepresentable {
+    let player:AVPlayer
+    func makeNSView(context:Context)->AVPlayerView {
+        let view=AVPlayerView()
+        view.controlsStyle = .inline
+        view.showsFullScreenToggleButton=true
+        view.player=player
+        return view
+    }
+    func updateNSView(_ view:AVPlayerView,context:Context){
+        if view.player !== player { view.player=player }
+    }
+}
+struct Preview:View {
+    let clip:Clip
+    let local:URL?
+    let onImport:()->Void
+    let onDelete:()->Void
+    let canDelete:Bool
+    let canImport:Bool
+    @Binding var cache:CacheSnapshot?
+    @Environment(\.dismiss) var dismiss
+    @State var player:AVPlayer?
+    @State var filename="preview-"+UUID().uuidString+".json"
+    @State var failed=""
+    @State var busy=true
+    @State var began=Date()
+    var buffer:CacheEntry? {cache?.entries[clip.id]}
+    func play(_ url:URL) {
+        began=Date()
+        let p=AVPlayer(url:url)
+        player=p
+        p.isMuted=true
+        p.play()
+    }
+    func connect(){
+        if let path=local {play(path);return}
+        let focus:[String:Any]=["pid":ProcessInfo.processInfo.processIdentifier,"id":clip.id]
+        try? JSONSerialization.data(withJSONObject:focus).write(to:file("preview-focus.json"),options:.atomic)
+        update()
+    }
+    func update(){
+        if !failed.isEmpty{return}
+        guard let p=player else{
+            if let url=cache?.url(clip) {play(url)}
+            else if let rows:[Clip]=read("clips.json"), !rows.contains(where:{$0.id==clip.id}){
+                failed="This clip changed or was removed. Refresh the list."
+            } else if cache==nil && Date().timeIntervalSince(began)>15 {
+                failed="Preview service unavailable. Close and reopen the window."
+            }
+            return
+        }
+        if p.currentItem?.status == .failed {failed="Cannot play this format on this Mac.";return}
+        if p.currentItem?.status == .readyToPlay && (p.timeControlStatus == .playing || p.currentTime().seconds>0.1) {busy=false}
+        if p.currentTime().seconds>0.1 && !fm.fileExists(atPath:file(filename+".playing").path){
+            try? Data((local == nil ? "Cache" : "Local").utf8).write(to:file(filename+".playing"))
+        }
+        if busy && Date().timeIntervalSince(began)>35 {failed="The local player could not open this clip."}
+    }
+    var body:some View{
+        VStack(spacing:14){
+            HStack {
+                VStack(alignment:.leading,spacing:5){
+                    Text(clip.name).font(.headline)
+                    Text(local==nil ? (player==nil ? "Preparing a temporary preview" : "Playing from preview cache") : "Playing the Mac copy").foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Close"){dismiss()}.keyboardShortcut(.cancelAction)
+            }
+            ZStack {
+                Color.black
+                if let p=player {PlayerSurface(player:p)}
+                if failed.isEmpty && busy {
+                    VStack(spacing:10){
+                        if player==nil,let b=buffer {
+                            Text(b.label(clip.size)).fontWeight(.medium)
+                            ProgressView(value:Double(b.done),total:Double(clip.size)).tint(.blue).frame(width:260)
+                            Text(bytes(b.done)+" / "+bytes(clip.size)).font(.caption.monospacedDigit())
+                            if b.phase=="Low space" {Text("Free up space on your Mac. TakePort reserves 15 GiB.")}
+                            if b.phase=="Offline" {Text("Waiting for your iPhone on Wi-Fi.")}
+                            if b.phase=="Paused" {Text("Waiting for imports to finish.")}
+                        } else {
+                            ProgressView().controlSize(.regular)
+                            Text(player == nil ? "Preparing preview…" : "Opening video…")
+                        }
+                    }.foregroundStyle(.white).colorScheme(.dark).padding(18).background(.black.opacity(0.76),in:RoundedRectangle(cornerRadius:12)).allowsHitTesting(false)
+                }
+                if !failed.isEmpty {Text(failed).foregroundStyle(.white).padding().background(.black.opacity(0.85))}
+            }.frame(width:690,height:400).clipShape(RoundedRectangle(cornerRadius:10))
+            HStack{
+                Text(clip.app+"   ·   "+bytes(clip.size)).foregroundStyle(.secondary)
+                Spacer()
+                if canDelete {
+                    DeleteControl(clip:clip,compact:false){dismiss();onDelete()}
+                }
+                if local==nil && canImport {Button("Import to Mac"){onImport();dismiss()}.buttonStyle(ImportButton())}
+            }
+        }.padding(20).onAppear{connect()}
+        .onReceive(Timer.publish(every:0.4,on:.main,in:.common).autoconnect()){_ in update()}
+        .onDisappear{
+            player?.pause()
+            player?.replaceCurrentItem(with:nil)
+            if local == nil {try? fm.removeItem(at:file("preview-focus.json"))}
+            try? fm.removeItem(at:file(filename+".playing"))
+        }
+    }
+}
+struct Panel:View {
+    @State var items:[Item]=[]
+    @State var clips:[Clip]=[]
+    @State var last:Last?
+    @State var progress:Transfer?
+    @State var running=false
+    @State var auto=false
+    @State var cache:CacheSnapshot?
+    @State var worker:Process?
+    @State var retryAt=Date.distantPast
+    func checkWorker(){
+        if let job=worker,job.isRunning {
+            if let snapshot:CacheSnapshot=read("preview-cache.json"),snapshot.pid==job.processIdentifier {cache=snapshot}
+            return
+        }
+        guard Date()>=retryAt else {return}
+        retryAt=Date().addingTimeInterval(5)
+        let job=Process()
+        job.executableURL=base.appendingPathComponent(".venv/bin/python")
+        job.arguments=[base.appendingPathComponent("prefetch.py").path,String(ProcessInfo.processInfo.processIdentifier)]
+        do {try job.run();worker=job} catch {self.error="Could not start the preview cache."}
+    }
+    var cacheSummary:some View {
+        let pending=clips.filter{c in !items.contains(where:{$0.id==c.id && $0.exists})}
+        let done=pending.filter{cache?.entries[$0.id]?.phase=="Ready"}.count
+        let total=pending.reduce(Int64(0)){$0+$1.size}
+        let filled=pending.reduce(Int64(0)){$0+(cache?.entries[$1.id]?.done ?? 0)}
+        return HStack(spacing:8){
+            Image(systemName:"internaldrive").foregroundStyle(brandColor)
+            Text("Previews  "+String(done)+" / "+String(pending.count)).fontWeight(.medium)
+            if total>0 {
+                ProgressView(value:Double(filled),total:Double(total)).tint(.blue).frame(width:80)
+                Text(bytes(filled)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+        }.help("Temporary previews · Newest first. Choose Preview to move a clip to the front.")
+    }
+    @State var queue=Set<String>()
+    @State var query=""
+    @Environment(\.colorScheme) private var scheme
+    var brandColor:Color {scheme == .dark ? Brand.gold : Brand.deepGold}
+    @State var removing:Clip?
+    @State var notice=""
+    @State var error=""
+    @State var root=home.appendingPathComponent("Movies/iPhone")
+    @State var tab=0
+    @State var filter="All apps"
+    @State var preview:Clip?
+    @State var detail:Item?
+    @State var synced:Date?
+    let clock=Timer.publish(every:1,on:.main,in:.common).autoconnect()
+    let apps=["MoviePro","Final Cut Camera"]
+    var visible:[Item] {items.filter { matches($0.name,$0.app) }}
+    var available:[Clip] {clips.filter { matches($0.name,$0.app) }}
+    func matches(_ name:String,_ app:String)->Bool {
+        (filter=="All apps" || app==filter) && (query.isEmpty || (name+" "+app).localizedCaseInsensitiveContains(query))
+    }
+    func update(){
+        auto=fm.fileExists(atPath:file("auto-since").path)
+        let run:Run?=read("running.json")
+        running=run.map{kill($0.pid,0)==0} ?? false
+        last=read("last-check.json")
+        progress=running ? read("progress.json") : nil
+        if let dest=try? String(contentsOf:file("destination.txt"),encoding:.utf8){root=URL(fileURLWithPath:dest)}
+        if let rows:[Item]=read("history.json"){items=rows}
+        if let rows:[Clip]=read("clips.json"){
+            clips=rows
+            synced=(try? fm.attributesOfItem(atPath:file("clips.json").path))?[.modificationDate] as? Date
+        }
+        let names=(try? fm.contentsOfDirectory(atPath:file("").path)) ?? []
+        queue=Set(names.filter{$0.hasPrefix("request-")}.map{String($0.dropFirst(8))})
+    }
+    func refresh(){
+        let job=Process()
+        job.executableURL=URL(fileURLWithPath:"/bin/launchctl")
+        job.arguments=["kickstart","gui/"+String(getuid())+"/com.danial.iphone-import"]
+        do {
+            try job.run(); job.waitUntilExit()
+            error=job.terminationStatus==0 ? "" : "Could not start the service. Check the log."
+        } catch {self.error=error.localizedDescription}
+        update()
+    }
+    func toggle(_ value:Bool){
+        let flag=file("auto-since")
+        do {
+            if value {
+                try String(Date().timeIntervalSince1970).write(to:flag,atomically:true,encoding:.utf8)
+            } else if fm.fileExists(atPath:flag.path) {try fm.removeItem(at:flag)}
+            update()
+            if !running {refresh()}
+        } catch {self.error=error.localizedDescription}
+    }
+    func request(_ c:Clip){
+        do {
+            if queue.contains(c.id) {try fm.removeItem(at:c.request)}
+            else {try Data().write(to:c.request,options:.atomic)}
+            update()
+            if !running {refresh()}
+        } catch {self.error=error.localizedDescription}
+    }
+    func removeFromPhone(_ c:Clip){
+        guard removing == nil else {return}
+        guard !queue.contains(c.id),progress == nil,online else{
+            error="Reconnect your iPhone or wait for imports to finish."
+            return
+        }
+        removing=c
+        error=""
+        notice=""
+        let job=Process()
+        job.executableURL=base.appendingPathComponent(".venv/bin/python")
+        job.arguments=[base.appendingPathComponent("delete_clip.py").path,"--confirmed-iphone-delete",c.id,c.app,c.path]
+        job.terminationHandler={ completed in
+            let code=completed.terminationStatus
+            DispatchQueue.main.async {
+                removing=nil
+                update()
+                if code==0 {
+                    notice=c.name+" was deleted from "+c.app+" on iPhone."
+                } else if code==2 {
+                    error="The clip changed, is still recording, or is queued. Refresh and select it again."
+                } else if code==3 {
+                    error="TakePort is busy. Wait for the current transfer or scan to finish."
+                } else {
+                    error="Could not verify deletion of "+c.name+". Refresh and check your iPhone before trying again."
+                }
+            }
+        }
+        do {try job.run()} catch {
+            removing=nil
+            self.error="Could not start deletion. "+error.localizedDescription
+        }
+    }
+    func choose(){
+        let dialog=NSOpenPanel()
+        dialog.canChooseDirectories=true
+        dialog.canChooseFiles=false
+        dialog.allowsMultipleSelection=false
+        dialog.canCreateDirectories=true
+        dialog.message="Choose a folder for future imports. Existing files stay where they are."
+        dialog.directoryURL=root
+        guard dialog.runModal() == .OK, let url=dialog.url else{return}
+        do {
+            for app in apps {try fm.createDirectory(at:url.appendingPathComponent(app),withIntermediateDirectories:true)}
+            try url.path.write(to:file("destination.txt"),atomically:true,encoding:.utf8)
+            error=""
+            update()
+        } catch {self.error=error.localizedDescription}
+    }
+    var online:Bool {
+        guard let l=last else{return false}
+        return progress != nil || (l.connection=="Network" && l.errors==0 && Date().timeIntervalSince1970-l.checked<70)
+    }
+    var status:String {
+        if removing != nil {return "Deleting from iPhone…"}
+        if progress != nil {return "Importing over Wi-Fi"}
+        if running {return "Checking iPhone…"}
+        if (last?.errors ?? 0)>0 {return "Check failed · See log"}
+        return online ? "Connected via Wi-Fi" : "Offline · Last known list"
+    }
+    var header:some View{
+        VStack(spacing:16){
+            HStack(spacing:12){
+                Image(nsImage:Brand.icon).resizable().interpolation(.high).scaledToFit().frame(width:54,height:54).accessibilityHidden(true)
+                VStack(alignment:.leading,spacing:2){
+                    Text("TakePort").font(.system(size:24,weight:.bold,design:.rounded)).foregroundStyle(brandColor)
+                    Text("by Danial Panah").foregroundStyle(.secondary)
+                }
+                Spacer()
+                VStack(alignment:.trailing,spacing:5){
+                    HStack(spacing:6){
+                        Circle().fill(online ? Color.green:Color.orange).frame(width:8,height:8)
+                        Text(status).fontWeight(.medium)
+                    }
+                    Text(synced.map{"Last sync  "+stamp($0.timeIntervalSince1970)} ?? "Waiting for iPhone")
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                Button{refresh()} label:{Label("Refresh",systemImage:"arrow.clockwise")}.buttonStyle(.bordered).disabled(running)
+            }
+            HStack{
+                Toggle("Auto-import new clips",isOn:Binding(get:{auto},set:{toggle($0)})).toggleStyle(.checkbox).tint(.blue).fontWeight(.semibold)
+                Divider().frame(height:16)
+                Text(auto ? "New recordings only" : "Manual mode")
+                    .foregroundStyle(.secondary)
+                Spacer()
+                cacheSummary
+                Divider().frame(height:16)
+                Label {
+                    Text("Wi-Fi only").fontWeight(.medium)
+                } icon: {
+                    Image(systemName:"wifi").foregroundStyle(brandColor)
+                }
+            }.padding(14).background(Color.primary.opacity(scheme == .dark ? 0.055 : 0.045),in:RoundedRectangle(cornerRadius:11))
+            if let p=progress {
+                HStack {
+                    Text(p.app+"  /  "+URL(fileURLWithPath:p.name).lastPathComponent)
+                    ProgressView(value:Double(p.done),total:Double(p.total)).tint(.blue)
+                    Text(bytes(p.done)+" / "+bytes(p.total))
+                }.monospacedDigit()
+            }
+            if !error.isEmpty {Text(error).foregroundStyle(.red)}
+            if !notice.isEmpty {
+                HStack {
+                    Label {Text(notice)} icon: {Image(systemName:"checkmark.circle.fill").foregroundStyle(.green)}
+                    Spacer()
+                    Button("Dismiss"){notice=""}.buttonStyle(.link).tint(.blue)
+                }
+            }
+        }
+    }
+    var destinations:some View {
+        VStack(alignment:.leading,spacing:9){
+            HStack{
+                Text("Save locations").font(.headline)
+                Spacer()
+                Button("Change folder…",action:choose).disabled(running || !queue.isEmpty)
+                Button("Open in Finder"){ NSWorkspace.shared.open(root) }
+            }
+            ForEach(apps,id:\.self){app in
+                let dir=root.appendingPathComponent(app)
+                HStack{
+                    Image(systemName:"folder.fill").foregroundStyle(brandColor)
+                    Text(app).fontWeight(.medium).frame(width:135,alignment:.leading)
+                    Text(dir.path).font(.system(size:12,design:.monospaced)).foregroundStyle(.secondary).textSelection(.enabled).truncationMode(.middle).lineLimit(1)
+                    Spacer()
+                    Button{NSWorkspace.shared.open(dir)} label:{Image(systemName:"arrow.up.forward.square")}.help(dir.path)
+                }
+            }
+        }
+    }
+    func cacheStatus(_ c:Clip,_ saved:Bool,_ queued:Bool)->some View {
+        let entry=cache?.entries[c.id]
+        let text=saved ? "On Mac" : (queued ? "Queued" : (entry?.label(c.size) ?? "Waiting"))
+        return VStack(alignment:.leading,spacing:4){
+            HStack(spacing:4){
+                if saved || text=="Ready" {
+                    Image(systemName:"checkmark.circle.fill").foregroundStyle(.green).accessibilityHidden(true)
+                } else if text=="Low space" {
+                    Image(systemName:"exclamationmark.triangle.fill").foregroundStyle(.orange).accessibilityHidden(true)
+                }
+                Text(text).fontWeight(.medium)
+                    .foregroundStyle(text=="Waiting" || text=="Offline" ? Color.secondary : Color.primary)
+            }.font(.caption.monospacedDigit())
+            if !saved && !queued,let entry=entry,entry.phase != "Ready" {
+                ProgressView(value:Double(entry.done),total:Double(c.size)).tint(.blue).controlSize(.small)
+            }
+        }.frame(width:105,alignment:.leading)
+    }
+    func clipRow(_ c:Clip)->some View {
+        let item=items.first(where:{$0.id==c.id && $0.exists})
+        let waiting=queue.contains(c.id)
+        return HStack(spacing:10){
+            Image(systemName:"film").font(.title3).foregroundStyle(brandColor)
+            VStack(alignment:.leading,spacing:3){
+                Text(c.name).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
+                Text(c.app).foregroundStyle(.secondary).font(.caption)
+            }.frame(minWidth:142,maxWidth:.infinity,alignment:.leading)
+            Text(bytes(c.size)).frame(width:84,alignment:.leading)
+            Text(stamp(c.time)).font(.system(size:12,design:.monospaced)).frame(width:156)
+            cacheStatus(c,item != nil,waiting)
+            Button {preview=c} label:{Label(item == nil ? "Preview":"Play",systemImage:"play.fill")}
+                .disabled(item == nil && !online && cache?.url(c)==nil)
+                .help(item == nil ? "Play a ready preview or buffer this clip first":"Play the Mac copy")
+            if let item=item {
+                Button("Show in Finder"){NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath:item.path)])}.frame(width:108)
+            } else {
+                Group {
+                    if waiting {
+                        Button("Cancel"){request(c)}.buttonStyle(.bordered)
+                    } else {
+                        Button("Import"){request(c)}.buttonStyle(ImportButton()).disabled(!online)
+                    }
+                }.frame(width:100)
+            }
+            DeleteControl(clip:c,compact:true){removeFromPhone(c)}
+                .disabled(!online || waiting || progress != nil)
+        }.padding(.horizontal,13).padding(.vertical,11)
+    }
+    func row(_ item:Item) -> some View {
+        HStack(spacing:10) {
+            Image(systemName:"film").foregroundStyle(brandColor)
+            VStack(alignment:.leading,spacing:3){
+                Text(item.name).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
+                Text(item.app).foregroundStyle(.secondary).font(.caption)
+            }.frame(minWidth:158,maxWidth:.infinity,alignment:.leading)
+            Text(bytes(item.size)).frame(width:80,alignment:.leading)
+            Text(item.via).frame(width:95,alignment:.leading)
+            Text(stamp(item.time)).font(.system(size:12,design:.monospaced)).frame(width:151)
+            HStack(spacing:4){
+                if item.exists {
+                    Image(systemName:"checkmark.circle.fill").foregroundStyle(.green).accessibilityHidden(true)
+                }
+                Text(item.exists ? "On Mac" : (item.trash != nil ? "Sent to Trash" : "Moved or removed"))
+                    .foregroundStyle(item.exists ? Color.primary : Color.secondary)
+            }.frame(width:130)
+            Button("Details"){detail=item}
+        }.padding(.horizontal,12).padding(.vertical,9)
+    }
+    var library:some View {
+        VStack(spacing:10){
+            HStack{
+                Picker("",selection:$tab){
+                    Text("On iPhone  ·  "+String(available.count)).tag(0)
+                    Text("History  ·  "+String(visible.count)).tag(1)
+                }.labelsHidden().pickerStyle(.segmented).tint(.blue).frame(width:250)
+                Spacer()
+                Picker("",selection:$filter){
+                    Text("All apps").tag("All apps")
+                    ForEach(apps,id:\.self){app in Text(app).tag(app)}
+                }.labelsHidden().frame(width:155)
+                TextField("Search clips",text:$query).textFieldStyle(.roundedBorder).frame(width:185)
+            }
+            ScrollView {
+                LazyVStack(spacing:0){
+                    if tab==0 {
+                        if available.isEmpty {Text(clips.isEmpty ? "Connect your iPhone to the same Wi-Fi and click Refresh." : "No matching clips.").foregroundStyle(.secondary).padding(32)}
+                        ForEach(available){clip in clipRow(clip);Divider().padding(.horizontal,12)}
+                    } else {
+                        if visible.isEmpty {Text("No matching imports.").foregroundStyle(.secondary).padding(32)}
+                        ForEach(visible){item in row(item);Divider().padding(.horizontal,12)}
+                    }
+                }
+            }.frame(maxWidth:.infinity,maxHeight:.infinity).background(Color(nsColor:.textBackgroundColor),in:RoundedRectangle(cornerRadius:12))
+        }
+    }
+    var body:some View {
+        VStack(spacing:16){
+            header
+            library
+            destinations
+            Divider()
+            HStack{
+                Text(tab==0 ? "Sorted by recording time · Newest first" : "Sorted by import time · Newest first")
+                Spacer()
+                Text("Refreshes every 20 seconds   ·   "+String(queue.count)+" queued")
+                Button("View log"){ NSWorkspace.shared.open(file("import.log")) }
+            }.font(.caption).foregroundStyle(.secondary)
+        }.padding(22).frame(minWidth:940,minHeight:625)
+        .disabled(removing != nil)
+        .sheet(item:$preview){c in
+            let saved=items.first(where:{$0.id==c.id && $0.exists})
+            Preview(clip:c,local:saved.map{URL(fileURLWithPath:$0.path)},onImport:{if saved == nil && !queue.contains(c.id){request(c)}},onDelete:{removeFromPhone(c)},canDelete:online && !queue.contains(c.id) && progress == nil,canImport:saved == nil && !queue.contains(c.id),cache:$cache)
+        }
+        .sheet(item:$detail){item in
+            VStack(alignment:.leading,spacing:14) {
+                Text(item.name).font(.title2.bold())
+                Text(item.app+"   ·   "+item.via+"   ·   "+bytes(item.size)+"   ·   "+stamp(item.time))
+                Text("Original destination").font(.headline)
+                Text(item.path).textSelection(.enabled).font(.system(.body,design:.monospaced))
+                if let trash=item.trash {
+                    Text("Recorded Trash location").font(.headline)
+                    Text(trash).textSelection(.enabled).font(.system(.body,design:.monospaced))
+                }
+                HStack {
+                    if item.exists {
+                        Button("Show in Finder"){NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath:item.path)])}
+                    }
+                    Spacer()
+                    Button("Done"){detail=nil}.keyboardShortcut(.defaultAction)
+                }
+            }.frame(width:560,alignment:.leading).padding(24)
+        }
+        .environment(\.layoutDirection,.leftToRight)
+        .environment(\.locale,Locale(identifier:"en_US"))
+        .onAppear{update();checkWorker();NSApp.activate(ignoringOtherApps:true); if !running{refresh()}}
+        .onReceive(clock){_ in checkWorker();if preview == nil {update()} }
+        .onDisappear{
+            if let job=worker,job.isRunning { job.terminate() }
+            worker=nil
+            retryAt=Date.distantPast
+            try? fm.removeItem(at:file("preview-focus.json"))
+        }
+    }
+}
+@main struct TakePortApp:App {
+    var body:some Scene{
+        Window("TakePort",id:"main"){Panel()}.defaultSize(width:975,height:790)
+    }
+}
