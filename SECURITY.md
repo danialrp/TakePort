@@ -19,3 +19,9 @@ If a deletion result is uncertain, refresh the list and inspect the original dev
 ## Outgoing media
 
 Sending shares the selected files and embedded metadata with the paired iPhone. TakePort uses its own File Sharing folder and requests add-only access to Photos. Pair only trusted development Macs. A paired Mac with Device Hub access can submit files while the phone is locked after initial Photos authorization. Revoke TakePort’s add permission in iOS Settings to stop Photos saves. Photos may sync imported assets according to the user's existing iCloud settings. Keep receipts and staging data private. Never point the sender at a camera app container or modify the Photos database.
+
+## Before publishing
+
+Document the minimum supported operating systems and required dependencies. Omit the actual machine model, OS build, host name, private paths, device identifiers, local signing settings and exact device activity timestamps. Use synthetic data for screenshots and review both visible content and metadata.
+
+Run `python3 tools/check_public.py` from the repository root after staging changes. It reads the Git index, checks common private file names and text patterns, and compares tracked content with local device and signing identifiers when available. Findings report categories without printing matched values. Also review the staged diff, images, commit author email and release notes. The scanner cannot recognize every private detail.

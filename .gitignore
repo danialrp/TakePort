@@ -38,3 +38,20 @@ xcuserdata/
 DerivedData/
 !ios/Info.plist
 ios/Signing.local.xcconfig
+
+# Private device exports, signing material and diagnostic bundles
+*.xcuserstate
+*.xcarchive/
+*.xcresult/
+*.dSYM/
+*.cer
+*.pfx
+*.p8
+*.provisionprofile
+*.local.xcconfig
+*.ips
+*.crash
+*.trace/
+*.logarchive/
+device.*.json
+!device.example.json

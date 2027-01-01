@@ -35,7 +35,7 @@ On a fresh checkout, follow [the setup instructions](README.md#install) through 
 
 ## Completion criteria
 
-Report the tests run, device versus simulated coverage and unresolved limitations separately. Never infer completed playback from a window opening or a deletion from a button click. Update the product and technical specs with behavior changes, document deployment changes, and append dated evidence to VALIDATION.md for new measurements. Preserve earlier measurements with their version and conditions. Keep user media out of reports.
+Report the tests run, device versus simulated coverage and unresolved limitations separately. Never infer completed playback from a window opening or a deletion from a button click. Update the product and technical specs with behavior changes, document deployment changes, and append dated evidence to VALIDATION.md for new measurements. Preserve useful measurements with the TakePort release and synthetic test conditions. Omit system builds, hardware specifications, personal account or device state, exact test timestamps and private media details. Keep project deployment targets and dependency pins. Inspect screenshots and their metadata separately. Run `python3 tools/check_public.py` on the staged snapshot before committing or pushing. Keep user media out of reports.
 
 ## Outgoing transfers in 1.5
 
