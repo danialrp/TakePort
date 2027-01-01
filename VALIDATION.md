@@ -29,3 +29,48 @@ These are individual observations from [the AVPlayer harness](tests/Playback.swi
 ## Remaining limits
 
 The suite cannot establish device behavior for every iOS release, permissions change, camera app version, sleep cycle, codec or volume type. The client depends on the source checkout, a local Python environment, system pairing, the shared app directories and a writable destination with hard links.
+
+## TakePort 1.4 local validation
+
+- All 91 Python tests passed. Branch-aware coverage was 89% across the six named modules and 87% for send_photos.py. Generated PNG and MP4 files went through a simulated AFC service and the real Swift inbox with an injected save callback. A corrupt payload never reached that callback.
+- The Swift queue harness passed file URL loading, ordering, filtering, explicit start, stop after current and resume. In the isolated AppKit drag harness, one gesture queued One.png and Two.mp4. Repeating the gesture kept two rows and skipped two duplicates. A separate Mac app test selected both fixtures through the file chooser and verified a disconnected device left the first file paused and the second queued. No claim of a live Finder-to-phone transfer.
+- The signed Mac 1.4 build, archive, receiver type checks and project files passed local validation. The later tests below cover real Photos transfers.
+
+## Mac-to-iPhone reliability recheck
+
+- Reproduced a failed manual retry when an interrupted upload left a nonempty .part. The retry now validates the existing unpublished prefix before appending. The injected link loss left 2,097,152 bytes of a 2,097,169-byte source. The second attempt sent exactly 17 bytes. Removing the queue row or closing the Mac window loses the in-memory job ID.
+- All 109 unittest cases passed, including 31 outgoing transfer and pipeline cases. Python branch-aware coverage was 92% overall. send_photos.py exercised 197 statements and 80 branches with zero missed. This measures the Python sender, not either platform or radio reliability. The native queue harness also passed five consecutive runs.
+- The new pipeline traversed native file URL providers, PhotoQueue, its helper subprocess, the production Python sender and the production Swift inbox, substituting a local AFC fixture and a verifying callback for Photos. It checked a generated MOV larger than 160 MiB with a Persian filename, ordered mixed batches, an acknowledgement lost after save, a read-only status check and continuing without duplicate publication. The separate unit cases cover interrupted writes, malformed replies, stale heartbeats, changed files and partial integrity.
+- The installed Mac client loads the sender from its checkout at each send. The Mac build, signature and iPhone project syntax checks passed.
+
+## iOS build checks
+
+Debug and Release builds passed for a generic iOS destination with code signing disabled. Checks covered the executable, asset catalog, bundle ID, file sharing, deployment target and add-only Photos usage string.
+
+## First physical iPhone Photos transfer
+
+Installed the development-signed receiver over the local network and verified its presence on the paired iPhone. With the receiver active and Network as the sole transport, ran the production sender sequentially with two synthetic 1280 × 720 fixtures, a 71,962-byte JPEG followed by a 1,417,632-byte five-second H.264 MP4. Each returned a successful PhotoKit save receipt. A separate read of the phone inbox confirmed both matching receipts and no remaining staging, ready or working folders for these jobs. This run used the sender helper directly. Finder drag handling and interrupted transfers were tested separately. The app has add-only permission, so visual inspection in the iPhone Photos app remains with the device owner.
+
+## macOS Send button to a physical iPhone
+
+The earlier JPEG and MP4 were confirmed in Photos. A separate HEIC job paused in the Mac queue while usbmux returned no device and Device Hub still reported the configured paired phone on localNetwork. After installing receiver 1.1 over Wi-Fi, one click on Send to iPhone in the running Mac client delivered the original HEIC. The queue showed Saved to Photos. A separate read found the new saved receipt and no staging leftovers for this job. Outgoing transfers worked independently of camera discovery.
+
+The live run used the updated sender before the Mac UI rebuild. The 1.4.1 build separates outgoing status from camera discovery and shows indeterminate progress when byte counts are unavailable. All 114 automated tests and the native Swift queue harness passed. The isolated build, installed signature and local doctor checks passed. Lost acknowledgement and incomplete copy cases used synthetic fixtures.
+
+## Retest and locked-device experiment
+
+The HEIC was confirmed in Photos. The 114 automated tests passed again with 89% branch-aware coverage across seven Python modules, including 98% for send_photos.py and 71% for coredevice_send.py. The native queue harness, dependency check, macOS type checks and isolated signed build passed. Both unsigned iOS hardware builds (Debug and Release) succeeded. The installed Mac 1.4.1 signature and LaunchAgent checks passed. There was no live deletion or forced network interruption.
+
+Two AVPlayer runs used a local synthetic 1080p30 H.264 clip, four seconds of playback on each side of a seek to eight seconds. The runs delivered 242 sampled frames each, first frames at 281 and 216 ms, seeks at 51 and 50 ms, and zero reported stalls. These values exclude network transfers.
+
+An isolated inbox harness rejected an unrelated job ID, ignored a payload without a commit and prevented replay. A device test verified a synthetic image by reading it back from the receiver inbox. A separate background launch test confirmed a PhotoKit save with a matching receipt. These initial experiments used a single file.
+
+Seven more regression cases covered Device Hub commands, wireless routing, container checks, invalid replies, source changes, timeouts and configuration errors. All 121 tests passed. Branch-aware coverage reached 93% across seven Python modules and 100% in both outgoing sender modules.
+
+## Mac 1.5 and iPhone 1.3 locked delivery
+
+Installed the signed iPhone receiver build 4 over paired localNetwork and confirmed its version in Device Hub. The Mac build 9 passed isolated and live builds, code signing and doctor checks. The iOS Debug device build and unsigned Release build succeeded with warnings treated as errors. The installed Mac application was relaunched. The native multi-file picker added exactly four synthetic 1280 × 720 fixtures. One Send to iPhone click submitted a JPEG, a six-second H.264 MP4, a PNG and a six-second H.264 MOV in sequence.
+
+The phone remained locked at every check during the batch. All four items returned distinct matching saved receipts with background=true. An independent read confirmed the receipts and no leftover staging files. The queue displayed four successful saves and zero pending. The test required no per-file action on iPhone. It covered a device with existing Photos permission after first unlock. Large locked transfers and expired signing profiles remain untested.
+
+All 129 automated tests passed. Branch-aware coverage was 93% over seven Python modules and 100% for send_photos.py and coredevice_send.py. The independent Swift queue harness passed. Background launch failures, duplicate checks, receipt loss and permission rejection were simulated.

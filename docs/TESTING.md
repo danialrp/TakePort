@@ -6,13 +6,17 @@ Run from the project root. Read [the baseline and measurements](../VALIDATION.md
 
 ```sh
 .venv/bin/python -m unittest -v
-.venv/bin/python -m coverage run --branch --source=importer,preview,delete_clip,prefetch,preview_store -m unittest -v
+.venv/bin/python -m coverage run --branch --source=importer,preview,delete_clip,prefetch,preview_store,send_photos,coredevice_send -m unittest -v
 .venv/bin/python -m coverage report -m
-swiftc -parse-as-library -warnings-as-errors -typecheck Panel.swift -framework AVKit
+swiftc -parse-as-library -warnings-as-errors -typecheck Panel.swift SendPhotos.swift -framework AVKit
+swiftc -parse-as-library -warnings-as-errors -typecheck ios/*.swift
+mkdir -p state/bench
+swiftc -warnings-as-errors -parse-as-library SendPhotos.swift tests/QueueHarness.swift -o state/bench/queue
+state/bench/queue "$PWD/.venv/bin/python"
 zsh -n build.sh
 ```
 
-On a live installation, also run `.venv/bin/python tools/doctor.py`. The automated suite uses local fixtures and simulated devices. The native player benchmark and the live device checks are separate. Coverage includes only the five named Python modules. It does not measure SwiftUI, the installer, the doctor or real device behavior.
+On a live installation, also run `.venv/bin/python tools/doctor.py`. The automated suite uses local fixtures and simulated devices. The native player benchmark and the live device checks are separate. Coverage includes only the seven named Python modules. It does not measure SwiftUI, the installer, the doctor or real device behavior.
 
 | Test entry point | Regression risks |
 |---|---|
@@ -24,6 +28,20 @@ On a live installation, also run `.venv/bin/python tools/doctor.py`. The automat
 | tests/test_delete.py | Wrong IDs and paths, version mutations, concurrent work, transport, device refusals and uncertain results |
 | tests/test_configure.py | Network-only pairing checks, profile permissions and exclusive creation |
 | tests/test_deployment.py | Render-only setup under a different path with spaces and refusal of a blank profile |
+| tests/test_send_photos.py and tests/InboxHarness.swift | Paired transport, generated block sizes, file changes, staging, receipts, verification, corruption, permission errors and duplicate protection |
+| tests/test_coredevice.py | Device identity, wireless transport, receiver capability, incomplete payload, acknowledgement loss and read-only receipt checks |
+| tests/test_background_send.py | Mixed background queue, old receiver, wrong bundle, USB, launch failure, lost response, rejected save, unmarked work and read-only checks |
+| tests/QueueHarness.swift | Multiple native file URL providers, skipped items, stable order, subprocess events, stop and restart |
+
+## End-to-end simulation on Mac
+
+Run `.venv/bin/python -m unittest -v tests.test_send_photos tests.test_send_pipeline tests.test_coredevice tests.test_background_send`. The pipeline exercises native file URL providers, the actual Swift queue and helper process, the Python sender, the Swift inbox and return receipts. Tests substitute a temporary-directory AFC transport and a non-Photos sink. They cover explicit partial resume, a generated MOV over 160 MiB, Unicode filenames, file mutation, loss of a final acknowledgement and a subsequent status-only check. Do not treat these as device results.
+
+## iPhone receiver checks
+
+The host Swift check uses the macOS SDK. For the actual iPhone build use full Xcode and run `xcodebuild -project ios/TakePort.xcodeproj -scheme TakePort -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build` before device signing. Confirm the built Info.plist contains UIFileSharingEnabled and NSPhotoLibraryAddUsageDescription.
+
+For an isolated drag test, compile SendPhotos.swift with tests/DragHarness.swift. Pass the absolute path to a temporary folder with synthetic One.png and Two.mp4 as the sole argument. Drag the blue source to the green target twice. Expect two queued, then two skipped. The harness only assembles a queue. Also test actual Finder drops, a denied permission, backgrounding and restoring the receiver, a lost receipt, and Photos visibility on a paired test device using only authorized disposable files. Never use a real photo library in automated tests.
 
 ## Release smoke checks
 
@@ -51,3 +69,7 @@ state/bench/frames "$sample" 4 16 7
 ```
 
 The arguments after the URL are forward buffer duration, target seek time and seconds of playback on each side. Use zero for the seek target to measure continuous playback. For a synthetic HTTP comparison only, run `.venv/bin/python tests/bench.py preview.py 9 4 16 7`.
+
+## Physical locked delivery
+
+Use only an authorized test device and disposable media. Check the correct receiver build, prior add-only access, paired localNetwork path and absence of a cable. Record existing receipt names privately. With the phone locked and no foreground heartbeat, select a mix of photos and videos in the installed Mac app, then click Send once. Sample the passcode requirement during the queue. Verify a distinct matching saved receipt with background=true per item, no leftover staging files and a matching number of successful Mac rows. Distinguish PhotoKit completion from visual inspection of the Photos library. Do not repeat sends to recover a missing acknowledgement.

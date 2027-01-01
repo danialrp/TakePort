@@ -1,0 +1,2 @@
+// Optional local Apple development team. Never commit the local file.
+#include? "Signing.local.xcconfig"

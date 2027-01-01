@@ -48,3 +48,24 @@ Partial data lives under the destination root at `.incoming/<id>.part`. The scan
 - Scanner takes no CLI arguments. launchd runs it at login and every 20 seconds. A busy or paused invocation can exit successfully without a fresh scan. Inspect last-check.json and timestamps as well as exit status.
 - The native window passes its PID to prefetch.py. Progress stays local. Ready allows an offline file URL. Waiting, Connecting, Buffering, Verifying, Low space, Paused, Retrying and Offline describe pending work. The old preview.py command is a historical benchmark subject only.
 - The deletion helper requires the explicit confirmation flag, ID, app label and full device path supplied as separate process arguments by Swift. Exit 0 means verified success, 2 means refusal, 3 means contention, 4 means uncertain outcome and 5 covers other failures. For any uncertain result, refresh and inspect before taking further action. No scheduled deletion, shell evaluation or recursive remove is part of the interface.
+
+## TakePort inbox v1
+
+The Mac passes one JSON object to send_photos.py over stdin. Fields are an uppercase UUID string id, absolute path, byte size, inode, modified time in Unix seconds and check boolean. Mac 1.5 adds background=true to request Device Hub discovery. Stdout is line-delimited JSON with phase, done and message. A check reads the result only. No source paths go into arguments or the iPhone manifest.
+
+Write only to /Documents/TakePortInbox in com.danial.takeport.receiver. The foreground AFC path uses VendDocuments. The paired device serial and Network must match at discovery, lockdown and AFC. The camera app allowlist is independent.
+
+- receiver.json contains version 1 and time in Unix seconds. Accept up to 12 seconds of clock skew. Only the active, authorized receiver writes the heartbeat.
+- A fresh UUID.part directory holds media.EXT and manifest.json with id, name (original basename), ext (lowercase), size and lowercase SHA-256 hex sha256. Publish with a directory rename to UUID.ready. The receiver claims UUID.working exactly once and ignores staging and previous claims.
+- UUID.json contains id and status, either saved or failed. The receiver emits saved only after PhotoKit succeeds. If publication or acknowledgement is ambiguous, stop and allow a read-only Check. An orphaned working directory requires manual review. A receipt is not proof of ongoing presence if someone later changes Photos.
+- The Mac queue is in memory only. No automatic retry, outbound history or deduplication across app launches. Explicit retry of the same queued UUID may resume an unpublished .part. Require a regular file, a matching local prefix against the AFC file hash, a stable source and an unambiguous stage. The receiver always verifies the complete SHA-256. Never append to a published job. Receipt files are small and persist in the iPhone sandbox. A crash, failed validation or insufficient space may leave staging data. Do not recursively remove unverified directories.
+
+### Foreground Device Hub publication in receiver 1.1
+
+When the configured device has no usbmux entry, require an exact paired localNetwork match in CoreDevice before each app container operation. For new sends, receiver.json must also contain direct=true. Copy UUID.payload, recheck local file metadata and remote size, then publish the same manifest as UUID.commit. The receiver ignores isolated payloads, claims the job as UUID.working, verifies the media and returns the usual UUID.json receipt. Check is read-only on either path. Direct uploads do not support partial resume. Never overwrite a staged UUID or retry a possibly delivered commit automatically.
+
+### Locked delivery in receiver 1.3
+
+Use Device Hub when the Mac requests background delivery and exactly one matching receiver with bundle build 4 or later is installed. Require the configured paired localNetwork device and reject any wired entry before each operation. Use the same UUID.payload and UUID.commit contract with delivery set to background-v1. This explicit flag replaces the heartbeat requirement on this path. Publish the commit after source and payload checks, then launch the receiver without activation with background content fetching enabled. No launch for a read-only Check. Never switch delivery paths after publication.
+
+The background consumer ignores unmarked commits and foreground ready directories. It uses the same working claim, validation and PhotoKit transaction. A boolean background in the receipt identifies which consumer ran. Only a matching saved receipt confirms success. An interrupted or ambiguous save remains unconfirmed. The foreground receiver can also consume a pending background commit when opened.

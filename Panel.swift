@@ -266,6 +266,7 @@ struct Panel:View {
     @State var error=""
     @State var root=home.appendingPathComponent("Movies/iPhone")
     @State var tab=0
+    @StateObject private var outgoing = PhotoQueue(project:base)
     @State var filter="All apps"
     @State var preview:Clip?
     @State var detail:Item?
@@ -389,30 +390,40 @@ struct Panel:View {
                     Text("by Danial Panah").foregroundStyle(.secondary)
                 }
                 Spacer()
-                VStack(alignment:.trailing,spacing:5){
-                    HStack(spacing:6){
-                        Circle().fill(online ? Color.green:Color.orange).frame(width:8,height:8)
-                        Text(status).fontWeight(.medium)
+                if tab == 2 {
+                    VStack(alignment:.trailing,spacing:5){
+                        Label("Mac to iPhone Photos",systemImage:"wifi").fontWeight(.medium)
+                        Text(outgoing.active == nil ? "Wi-Fi only  ·  Connection checked on send" : "Wi-Fi only  ·  Transfer in progress")
+                            .font(.caption).foregroundStyle(.secondary)
                     }
-                    Text(synced.map{"Last sync  "+stamp($0.timeIntervalSince1970)} ?? "Waiting for iPhone")
-                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                } else {
+                    VStack(alignment:.trailing,spacing:5){
+                        HStack(spacing:6){
+                            Circle().fill(online ? Color.green:Color.orange).frame(width:8,height:8)
+                            Text(status).fontWeight(.medium)
+                        }
+                        Text(synced.map{"Last sync  "+stamp($0.timeIntervalSince1970)} ?? "Waiting for iPhone")
+                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                    Button{refresh()} label:{Label("Refresh",systemImage:"arrow.clockwise")}.buttonStyle(.bordered).disabled(running)
                 }
-                Button{refresh()} label:{Label("Refresh",systemImage:"arrow.clockwise")}.buttonStyle(.bordered).disabled(running)
             }
-            HStack{
-                Toggle("Auto-import new clips",isOn:Binding(get:{auto},set:{toggle($0)})).toggleStyle(.checkbox).tint(.blue).fontWeight(.semibold)
-                Divider().frame(height:16)
-                Text(auto ? "New recordings only" : "Manual mode")
-                    .foregroundStyle(.secondary)
-                Spacer()
-                cacheSummary
-                Divider().frame(height:16)
-                Label {
-                    Text("Wi-Fi only").fontWeight(.medium)
-                } icon: {
-                    Image(systemName:"wifi").foregroundStyle(brandColor)
-                }
-            }.padding(14).background(Color.primary.opacity(scheme == .dark ? 0.055 : 0.045),in:RoundedRectangle(cornerRadius:11))
+            if tab != 2 {
+                HStack{
+                    Toggle("Auto-import new clips",isOn:Binding(get:{auto},set:{toggle($0)})).toggleStyle(.checkbox).tint(.blue).fontWeight(.semibold)
+                    Divider().frame(height:16)
+                    Text(auto ? "New recordings only" : "Manual mode")
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    cacheSummary
+                    Divider().frame(height:16)
+                    Label {
+                        Text("Wi-Fi only").fontWeight(.medium)
+                    } icon: {
+                        Image(systemName:"wifi").foregroundStyle(brandColor)
+                    }
+                }.padding(14).background(Color.primary.opacity(scheme == .dark ? 0.055 : 0.045),in:RoundedRectangle(cornerRadius:11))
+            }
             if let p=progress {
                 HStack {
                     Text(p.app+"  /  "+URL(fileURLWithPath:p.name).lastPathComponent)
@@ -524,40 +535,50 @@ struct Panel:View {
                 Picker("",selection:$tab){
                     Text("On iPhone  ·  "+String(available.count)).tag(0)
                     Text("History  ·  "+String(visible.count)).tag(1)
-                }.labelsHidden().pickerStyle(.segmented).tint(.blue).frame(width:250)
+                    Text("Send to iPhone" + (outgoing.jobs.isEmpty ? "" : "  ·  " + String(outgoing.jobs.count))).tag(2)
+                }.labelsHidden().pickerStyle(.segmented).tint(.blue).frame(width:410)
                 Spacer()
-                Picker("",selection:$filter){
-                    Text("All apps").tag("All apps")
-                    ForEach(apps,id:\.self){app in Text(app).tag(app)}
-                }.labelsHidden().frame(width:155)
-                TextField("Search clips",text:$query).textFieldStyle(.roundedBorder).frame(width:185)
-            }
-            ScrollView {
-                LazyVStack(spacing:0){
-                    if tab==0 {
-                        if available.isEmpty {Text(clips.isEmpty ? "Connect your iPhone to the same Wi-Fi and click Refresh." : "No matching clips.").foregroundStyle(.secondary).padding(32)}
-                        ForEach(available){clip in clipRow(clip);Divider().padding(.horizontal,12)}
-                    } else {
-                        if visible.isEmpty {Text("No matching imports.").foregroundStyle(.secondary).padding(32)}
-                        ForEach(visible){item in row(item);Divider().padding(.horizontal,12)}
-                    }
+                if tab != 2 {
+                    Picker("",selection:$filter){
+                        Text("All apps").tag("All apps")
+                        ForEach(apps,id:\.self){app in Text(app).tag(app)}
+                    }.labelsHidden().frame(width:155)
+                    TextField("Search clips",text:$query).textFieldStyle(.roundedBorder).frame(width:185)
                 }
-            }.frame(maxWidth:.infinity,maxHeight:.infinity).background(Color(nsColor:.textBackgroundColor),in:RoundedRectangle(cornerRadius:12))
+            }
+            if tab == 2 {
+                SendPhotos(queue:outgoing, gold:brandColor)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing:0){
+                        if tab==0 {
+                            if available.isEmpty {Text(clips.isEmpty ? "Connect your iPhone to the same Wi-Fi and click Refresh." : "No matching clips.").foregroundStyle(.secondary).padding(32)}
+                            ForEach(available){clip in clipRow(clip);Divider().padding(.horizontal,12)}
+                        } else {
+                            if visible.isEmpty {Text("No matching imports.").foregroundStyle(.secondary).padding(32)}
+                            ForEach(visible){item in row(item);Divider().padding(.horizontal,12)}
+                        }
+                    }
+                }.frame(maxWidth:.infinity,maxHeight:.infinity).background(Color(nsColor:.textBackgroundColor),in:RoundedRectangle(cornerRadius:12))
+            }
         }
     }
     var body:some View {
         VStack(spacing:16){
             header
             library
-            destinations
-            Divider()
-            HStack{
-                Text(tab==0 ? "Sorted by recording time · Newest first" : "Sorted by import time · Newest first")
-                Spacer()
-                Text("Refreshes every 20 seconds   ·   "+String(queue.count)+" queued")
-                Button("View log"){ NSWorkspace.shared.open(file("import.log")) }
-            }.font(.caption).foregroundStyle(.secondary)
+            if tab != 2 {
+                destinations
+                Divider()
+                HStack{
+                    Button { tab=2 } label: {Label("Drop photos or videos here to send to iPhone",systemImage:"square.and.arrow.up")}.buttonStyle(.plain)
+                    Spacer()
+                    Text("Refreshes every 20 seconds   ·   "+String(queue.count)+" queued")
+                    Button("View log"){ NSWorkspace.shared.open(file("import.log")) }
+                }.font(.caption).foregroundStyle(.secondary)
+            }
         }.padding(22).frame(minWidth:940,minHeight:625)
+        .modifier(PhotoDrop(outgoing:outgoing) { tab=2 })
         .disabled(removing != nil)
         .sheet(item:$preview){c in
             let saved=items.first(where:{$0.id==c.id && $0.exists})
@@ -587,6 +608,7 @@ struct Panel:View {
         .onAppear{update();checkWorker();NSApp.activate(ignoringOtherApps:true); if !running{refresh()}}
         .onReceive(clock){_ in checkWorker();if preview == nil {update()} }
         .onDisappear{
+            outgoing.stop()
             if let job=worker,job.isRunning { job.terminate() }
             worker=nil
             retryAt=Date.distantPast

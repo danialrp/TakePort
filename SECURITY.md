@@ -15,3 +15,7 @@ Use [GitHub private vulnerability reporting](https://github.com/danialrp/TakePor
 - Git ignore rules protect against accidental staging. Always inspect the actual staged content before pushing.
 
 If a deletion result is uncertain, refresh the list and inspect the original device before acting. TakePort does not provide an undo operation.
+
+## Outgoing media
+
+Sending shares the selected files and embedded metadata with the paired iPhone. TakePort uses its own File Sharing folder and requests add-only access to Photos. Pair only trusted development Macs. A paired Mac with Device Hub access can submit files while the phone is locked after initial Photos authorization. Revoke TakePort’s add permission in iOS Settings to stop Photos saves. Photos may sync imported assets according to the user's existing iCloud settings. Keep receipts and staging data private. Never point the sender at a camera app container or modify the Photos database.

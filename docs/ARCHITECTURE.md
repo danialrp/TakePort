@@ -8,7 +8,10 @@ macOS launchd → .venv/bin/python importer.py → paired iPhone over Network
               state/ and SQLite          House Arrest + AFC Documents
                        ↕                           ↕
 TakePort.app → Panel.swift → prefetch.py → verified temp file → AVPlayer
-                 └─ confirmed action → delete_clip.py → one device file
+                 ├─ confirmed action → delete_clip.py → one device file
+                 └─ SendPhotos.swift → send_photos.py → TakePort iOS inbox
+                                            ↳ Device Hub or foreground AFC
+                       Mac queue ← matching receipt ← PhotoKit save
 ```
 
 The installed app reads TakePortProjectRoot from its signed Info.plist. The build records the current project directory there. Python modules derive the same root from their own file path. The LaunchAgent is generated from install_agent.py. A scanner starts at login, on the 20-second schedule or when Refresh asks launchctl to kickstart the job. The app can close while the scanner remains available. The user-facing name and the older launchd label deliberately differ.
@@ -46,3 +49,13 @@ The command issues one nonrecursive AFC remove and verifies absence with both ex
 - Production imports run the project files. A repository checkout with a different schema or file naming convention can affect live data immediately.
 - audit.py is a strict historical comparison tool. It can report an expected failure on an unimported clip in manual mode. It reads remote content and requires a reachable phone. Use tools/doctor.py for local health checks.
 - Tests in test_importer.py provide the shared Phone fixture. Keep it discoverable when reorganizing tests. tests/bench.py loads its subject as executable Python. Use trusted local modules only.
+
+## Mac to Photos in 1.5
+
+Panel.swift attaches PhotoDrop to the main window. SendPhotos.swift restores the order of asynchronously loaded Finder URLs, validates the local selection, and snapshots queued IDs on explicit Send. Each item runs send_photos.py. The foreground AFC path creates a Network-only lockdown and Documents session. The sender reads 2 MiB blocks, rechecks the original and publishes only a complete job. Failed connections pause the queue. For a manual retry using the same ID, the sender compares the remote partial with the corresponding local prefix using the AFC file hash. It appends only after this check. The complete SHA-256 still covers the original prefix and all new bytes. A missing receipt after 180 seconds is unconfirmed. Check only reads a receipt.
+
+The native SwiftUI receiver uses [add-only PhotoKit access](https://developer.apple.com/documentation/photos/phaccesslevel/addonly). The inbox is in the receiver’s [shared Documents container](https://developer.apple.com/documentation/bundleresources/information-property-list/uifilesharingenabled). Inbox.swift claims jobs, verifies SHA-256 and size, and calls the PhotoKit adapter in TakePort.swift. Successful and rejected transactions return a receipt. The receiver removes validated temporary media after recording the result. See [protocol and recovery](../specs/CONTRACTS.md#takeport-inbox-v1). There is no LAN listener, USB fallback, DCIM manipulation or access to existing Photos assets.
+
+For an explicit Mac Send, coredevice_send.py first checks the paired localNetwork device and the TakePort installation using Xcode devicectl. With receiver 1.3 or later, the Mac can transfer while the receiver is suspended. On older versions the foreground Device Hub path requires a recent heartbeat when Finder discovery is unavailable. A payload and a separate commit record replace the AFC directory rename on this path. The queue uses an indeterminate progress indicator until the copy returns. The Send tab reports transfer state independently of camera discovery.
+
+After each background commit the Mac requests a nonactivating launch via Device Hub. TransferDelegate handles both cold launch and subsequent fetch callbacks, with a single drain for overlapping callbacks. It consumes only background-v1 commits and never generates a foreground heartbeat. The iPhone asks for add-only permission on first foreground use. Existing authorization is checked again before each Photos transaction. The queue waits for the receipt before moving to the next item. The Mac and iPhone do not require a persistent LAN listener or cloud push service.

@@ -30,3 +30,8 @@ jobs:
           zsh build.sh
           codesign --verify --strict "$HOME/Applications/TakePort.app"
           test ! -e "$HOME/Library/LaunchAgents/com.danial.iphone-import.plist"
+      - name: Test native outgoing queue and build unsigned iPhone receiver
+        run: |
+          swiftc -parse-as-library -warnings-as-errors SendPhotos.swift tests/QueueHarness.swift -o "$RUNNER_TEMP/queue"
+          "$RUNNER_TEMP/queue" "$PWD/.venv/bin/python"
+          xcodebuild -project ios/TakePort.xcodeproj -scheme TakePort -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build

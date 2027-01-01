@@ -1,12 +1,14 @@
-# TakePort 1.3.1 product specification
+# TakePort 1.5 product specification
 
 **Owner and credit**  Danial Panah
 
-**Platform**  Native macOS SwiftUI application and a per-user background scanner
+**Platform**  Native SwiftUI apps for macOS and iOS, plus a per-user macOS scanner
 
 **Purpose**  Make file transfers between iPhone and Mac fast and easy over Wi-Fi. Optimize large transfers by resuming interrupted downloads, reusing verified cached data and checking file integrity.
 
-**Current release**  Import video files from MoviePro and Final Cut Camera on iPhone into Finder folders on Mac. Users can then open the files in Final Cut Pro or another editor.
+**iPhone to Mac**  Import video files from MoviePro and Final Cut Camera on iPhone into Finder folders on Mac. Users can then open the files in Final Cut Pro or another editor.
+
+**Mac to iPhone**  Send selected photos and videos from TakePort 1.5 to Photos through TakePort 1.3 for iOS. The development-signed receiver can process a queue while locked through Xcode Device Hub after initial permission and the first unlock after boot. See [installation](../ios/README.md) and [device validation](../VALIDATION.md).
 
 **Future scope**  Additional apps and file types are candidates for future releases. [Contributions and forks](../CONTRIBUTING.md) are welcome. Document the transfer direction and supported formats for each release.
 
@@ -25,6 +27,21 @@
 | TP-09 | Never queue, retry or automate phone deletion. Recheck identity, reject changes and uncertain states and verify removal. Preserve the Mac copy and import history. | Deletion guard tests and live device results |
 | TP-10 | Keep English labels, left-to-right layout, TakePort by Danial Panah, the approved clapperboard artwork and gold for the TakePort title and selected icons only. Use semantic primary and secondary text, neutral controls, blue import actions, a red trash action and a green check beside the Ready label. | Bundle checks and native UI inspection |
 | TP-11 | Purge verified deletions and superseded versions, keep user imports intact, isolate per boot, clean previous sessions at next scanner or app startup and reserve 15 GiB. | Store, deletion and simulated boot tests |
+| TP-12 | Accept multiple Finder file URLs on all main tabs and via the native chooser. Preserve order, filter unsupported and duplicate paths, require a click to send and support stop after current. | QueueHarness, DragHarness and offline UI |
+| TP-13 | Write only to TakePort’s own inbox on the configured paired iPhone via Network or Device Hub localNetwork. Require add-only Photos authorization and either a supported Device Hub background wake or a fresh foreground heartbeat. Verify size and SHA-256 before PhotoKit. Show saved only on a matching successful receipt. Check an uncertain result without retransmission. | Sender, inbox and fixture tests. Physical JPEG, MP4 and HEIC saves in VALIDATION.md. |
+| TP-14 | One explicit Mac Send handles a mixed queue while the paired phone is locked, with no per-send iPhone action. Wake only after committing a complete upload. Check never republishes or wakes. | tests/test_background_send.py and four physical background receipts in VALIDATION.md |
+
+## Outgoing queue behavior
+
+| State | Required action |
+|---|---|
+| Queued or Paused | Wait for an explicit Send. A paused pre-publication failure stops the batch. |
+| Connecting, Sending or Verifying & saving | Keep the current row active. Stop After Current leaves the remaining files queued. |
+| Saved to Photos | Show success only for the matching job after PhotoKit confirms the transaction. |
+| Failed | Show the receiver rejection. The next queued item may proceed. |
+| Unconfirmed | Stop the batch. Offer a read-only Check and preserve the job ID for the current session. |
+
+The queue is temporary. Clearing rows or quitting does not cancel a published job on iPhone. An acknowledged save may still be visible in Photos even if its row is removed from the Mac.
 
 ## Scope and tradeoffs
 

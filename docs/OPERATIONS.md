@@ -90,6 +90,12 @@ launchctl bootstrap "gui/$(id -u)" "$agent"
 
 Finish active work and quit the client. Unload the user job using step 3 above. Review the proposed changes and any migration notes before updating the checkout. Keep device.json, state/ and the import destination. Reinstall the pinned dependencies, run the tests and rebuild. Compare the new agent configuration and follow steps 5 and 6 above. Never run the fresh installer over an existing plist.
 
+### Upgrading the iPhone receiver
+
+The Mac build and iOS installation are separate. For locked delivery, use Mac 1.5 with iOS receiver 1.3 (build 4) or a compatible newer build. Before quitting the Mac client, resolve any **Unconfirmed** items with **Check**. The queue and its job IDs are held in memory.
+
+Follow the [iPhone setup](../ios/README.md#install-on-iphone) with the existing signing team and bundle identifier. Keep the private team setting in the ignored local configuration. Rebuild and reinstall before a development profile expires. Verify add-only Photos access and wireless pairing in Device Hub. After a reboot unlock the phone once. Verify delivery with an approved test file and a matching save receipt. The local doctor checks the Mac installation and does not validate signing on the phone.
+
 ## Stop or uninstall
 
 Quit the app and let active imports finish. Verify the label and paths with launchctl print before unloading the user job.

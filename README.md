@@ -7,17 +7,20 @@
 
 [![macOS checks](https://github.com/danialrp/TakePort/actions/workflows/macos.yml/badge.svg)](https://github.com/danialrp/TakePort/actions/workflows/macos.yml)
 
-TakePort lets you browse files on a paired iPhone from your Mac and save the ones you want directly to Finder. Once you’ve set up Wi-Fi pairing, you can manage transfers from the Mac without opening the iPhone share sheet.
+Import camera clips into Finder or send photos and videos to iPhone Photos over Wi-Fi. After [one-time setup](ios/README.md#install-on-iphone), select files on your Mac and click **Send to iPhone**. The iPhone can stay locked.
 
-**Optimized for large files.** TakePort resumes interrupted transfers, reuses verified previews to avoid downloading the same file twice, and checks the completed copy against the original.
+**Large camera imports.** TakePort resumes interrupted downloads, reuses verified previews and checks the completed copy against the original.
 
 ## Current support
 
-The first release focuses on video. You can transfer recordings **from iPhone to Mac** and use the saved files in Final Cut Pro or another editor.
+**iPhone → Mac** · Import camera recordings for Final Cut Pro or another editor.
+
+**Mac → iPhone** · Drop photos or videos into the Mac window, review the queue and send them one at a time to Photos. This direction requires [TakePort for iPhone](ios/README.md), a separate native iOS 17+ build with add-only Photos permission. With TakePort 1.5 on Mac, receiver 1.3 and Xcode Device Hub, the iPhone can stay locked after [one-time setup](ios/README.md#locked-delivery). See [device tests](VALIDATION.md).
 
 | iPhone apps | File types | Destination |
 |---|---|---|
 | MoviePro and Final Cut Camera | MOV, MP4, M4V, MXF | A Finder folder of your choice, organized by app |
+| TakePort for iPhone | JPG, JPEG, PNG, GIF, HEIC, HEIF, MOV, MP4, M4V | iPhone Photos, subject to codec support |
 
 The goal is to make Wi-Fi file transfer easy across more iPhone apps and file types. **Forks and contributions are welcome.** [Suggest an app or format](https://github.com/danialrp/TakePort/issues/new) or [help add support](CONTRIBUTING.md).
 
@@ -38,7 +41,7 @@ The goal is to make Wi-Fi file transfer easy across more iPhone apps and file ty
 ## Before you install
 
 - **Scope** · TakePort reads the shared Documents directories exposed by the two supported camera apps. This version expects **both apps** to be installed and accessible. If either scan fails, the combined list stays at the last good snapshot. TakePort cannot browse the entire Files app, Photos library, iCloud Drive or arbitrary private app containers.
-- **Wi-Fi only** · The scanner, previews, imports and deletions require the configured device's Network transport. Initial Finder pairing may require a cable. TakePort never falls back to USB.
+- **Wi-Fi only** · Camera operations use the configured phone’s Network transport. Sending prefers [Xcode Device Hub over Wi-Fi](ios/README.md#locked-delivery) for the same paired iPhone. Camera discovery may independently show Offline. Initial Finder pairing may require a cable. TakePort never falls back to USB.
 - **Temporary downloads** · Opening the window starts downloading full-size previews, newest first. Manual mode controls permanent imports. It does not turn off the preview cache. Allow space for the recordings plus a 15 GiB free-space reserve. Large libraries can use substantial disk space and Wi-Fi bandwidth.
 - **Permanent deletion** · A confirmed **Delete from iPhone** removes the original even when there is no saved Mac copy. TakePort has no undo. It never automatically deletes originals.
 
@@ -50,7 +53,8 @@ This is a **source build**. The signed local client uses the Python helpers in y
 |---|---|
 | Mac | macOS 14 or newer. See [validation](VALIDATION.md) for test scope and limitations. |
 | Build tools | Xcode Command Line Tools, Git, Swift, Homebrew, uv and FFmpeg. The importer expects `/opt/homebrew/bin/ffprobe`. |
-| iPhone | An unlocked, trusted device on the same Wi-Fi during setup. Both camera apps need to expose their Documents directories. |
+| iPhone | An unlocked, trusted device on the same Wi-Fi during setup. Both camera apps need to expose their Documents directories for the camera library. |
+| Send to Photos | Full Xcode, iOS 17 or later, Developer Mode and a signed [iPhone receiver](ios/README.md). Locked delivery uses Xcode Device Hub. |
 | Storage | A writable destination with hard-link support, such as APFS. Keep at least 15 GiB free after the next transfer. |
 
 ### 1. Prepare the Mac and iPhone
@@ -105,10 +109,15 @@ Click **Refresh**, wait for the first scan, then run `.venv/bin/python tools/doc
 
 > Keep the checkout and `.venv` in place. The app is signed locally and is not notarized. The generated ZIP contains a client configured for the build machine. Build locally on each Mac.
 
+### 5. Enable sending to Photos
+
+For Mac-to-iPhone transfers, [install the iPhone app](ios/README.md#install-on-iphone) with your own signing team and grant permission to add photos once. Pair the device in Xcode and disconnect the cable. Unlock the phone once after each reboot. You can skip this step if you only import clips.
+
 ## Use TakePort
 
 | Goal | Action |
 |---|---|
+| Send to Photos | Allow add-only Photos access once on iPhone. On Mac, drop files onto any tab or use **Send to iPhone → Choose Files…**. Click **Send to iPhone** and wait for **Saved to Photos**. See [setup and recovery](ios/README.md). |
 | Find a take | In **On iPhone**, select the source app or type part of a filename in **Search clips**. Recording time determines the order. |
 | Review before importing | Click **Preview** to prioritize a clip. Playback starts muted once the complete file passes verification. Seek, unmute or go full screen using the native controls. Ready clips can play offline. |
 | Save one clip | Choose **Import** in the list or **Import to Mac** in the player. **Cancel** withdraws a queued manual request. A partial can remain for resumption. |
@@ -138,6 +147,9 @@ flowchart LR
     S -->|Manual or opted-in import| M[Finder folders]
     U -->|Confirmed single deletion| D[Deletion helper]
     D --> P
+    U -->|Manual send over Wi-Fi| I[TakePort iOS inbox]
+    I -->|Verified file| A[Photos]
+    A -->|Receipt via TakePort| U
 ```
 
 The Python helpers use [pymobiledevice3](https://github.com/doronz88/pymobiledevice3) and the iPhone's House Arrest and AFC services. The scanner recognizes nonempty MOV, MP4, M4V and MXF files. Playback depends on AVPlayer codec support. A version identifier ties each selection to its device, app, path, size and timestamps.
@@ -148,7 +160,9 @@ The importer can reuse a complete preview after checking it against the phone. I
 
 | Symptom | Check |
 |---|---|
-| **Offline** or no phone | Unlock the phone, verify Finder Wi-Fi visibility without the cable and run `.venv/bin/python tools/configure.py --check`. Only one Network device should be visible during setup. |
+| **Unconfirmed** after sending | Keep the queue open. Click **Check** to look for a receipt without uploading again. See [outgoing recovery](ios/README.md#recovery) before retrying. |
+| Locked delivery unavailable | Confirm the receiver is signed and current, the iPhone is paired in Xcode and Photos access is enabled. For foreground delivery, open TakePort on the iPhone. |
+| **Offline** in the camera library | Unlock the phone, verify Finder Wi-Fi visibility without the cable and run `.venv/bin/python tools/configure.py --check`. Only one Network device should be visible during setup. |
 | **Check failed** or empty list | Check both camera apps, shared Documents access, an available destination, and the private log under **View log**. |
 | **Paused** or **Low space** | Let active imports finish and check free space on both the startup volume and destination. |
 | A preview takes time | The first playback waits for a full download. Check the percentage and verify that the network stays connected. |
@@ -170,12 +184,13 @@ For an isolated test checkout, install the development requirements after step 2
 ```sh
 uv pip install --python .venv/bin/python -r requirements-dev.txt
 .venv/bin/python -m unittest -v
-swiftc -parse-as-library -warnings-as-errors -typecheck Panel.swift -framework AVKit
+swiftc -parse-as-library -warnings-as-errors -typecheck Panel.swift SendPhotos.swift -framework AVKit
 ```
 
 | Documentation | Contents |
 |---|---|
 | [AGENTS.md](AGENTS.md) and [CLAUDE.md](CLAUDE.md) | Agent onboarding, code ownership, safe changes and handoff |
+| [iPhone receiver](ios/README.md) | Signing, Wi-Fi setup, locked delivery and recovery |
 | [Product specification](specs/PRODUCT.md) · [Data contracts](specs/CONTRACTS.md) | Acceptance criteria, device identity, state and helper interfaces |
 | [Architecture](docs/ARCHITECTURE.md) | Transfer, verification, cache lifecycle and deletion boundaries |
 | [Operations](docs/OPERATIONS.md) | Installation, upgrade, relocation, rollback, stopping and uninstalling |

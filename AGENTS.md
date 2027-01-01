@@ -30,8 +30,15 @@ On a fresh checkout, follow [the setup instructions](README.md#install) through 
 | Device discovery and transfers | importer.py, test_importer.py, tests/test_service.py | Network at both layers, source stability, resume, disk reserve, collisions and history |
 | Preview performance | prefetch.py, preview_store.py, tests/test_prefetch.py, tests/Playback.swift | Ordering, resume, verified local playback, free space, stalls, purge and boot isolation |
 | iPhone deletion | delete_clip.py, tests/test_delete.py, DeleteControl in Panel.swift | One exact target, current identity, lock, refusal, no retry and Mac copy preserved |
+| Send to iPhone | SendPhotos.swift, send_photos.py, coredevice_send.py, ios/ | Mixed queue order, exact receiver, locked delivery, read-only Check and duplicate protection |
 | Deployment and troubleshooting | tools/configure.py, install_agent.py, build.sh, tools/doctor.py | Paths in live job and signed bundle, dependencies, history integrity, actual refresh |
 
 ## Completion criteria
 
 Report the tests run, device versus simulated coverage and unresolved limitations separately. Never infer completed playback from a window opening or a deletion from a button click. Update the product and technical specs with behavior changes, document deployment changes, and append dated evidence to VALIDATION.md for new measurements. Preserve earlier measurements with their version and conditions. Keep user media out of reports.
+
+## Outgoing transfers in 1.5
+
+Start with SendPhotos.swift, send_photos.py, coredevice_send.py, ios/README.md and the inbox contract. The dedicated, manually triggered receiver inbox is the sole outbound write target. Keep it separate from camera imports and deletion. Do not add a server or send to another device. Preserve explicit user selection and never replay a published job. Verify drag handling and Swift queue ordering in addition to Python tests. Test the real inbox with the injected save callback on Mac. Do not infer an iPhone build, permission prompt or successful Photos commit from that test. Keep local signing teams and provisioning data out of Git.
+
+Keep import discovery independent from outgoing status. Exercise both wireless paths. The preferred Device Hub path requires the same configured device, no wired entry and paired localNetwork before each operation. Require receiver build 4 or later for a background-v1 manifest and launch only the configured TakePort receiver after publication. Legacy foreground paths still require a fresh heartbeat. Verify the signed receiver version with a scoped app inventory. Never use a launch acknowledgement as evidence of a Photos save. Never use Device Hub to browse other containers. Treat a lost commit acknowledgement as unconfirmed and use read-only Check.

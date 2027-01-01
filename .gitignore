@@ -32,3 +32,9 @@ dist/
 design/prompt.txt
 design/TakePort-04.png
 docs/MIGRATION.md
+
+# Local Xcode selections
+xcuserdata/
+DerivedData/
+!ios/Info.plist
+ios/Signing.local.xcconfig
