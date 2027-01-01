@@ -3,13 +3,25 @@
 </p>
 
 <h1 align="center">TakePort</h1>
-<p align="center"><strong>Review iPhone camera takes on your Mac over Wi-Fi.</strong><br>By <a href="https://github.com/danialrp">Danial Panah</a></p>
+<p align="center"><strong>Fast, easy file transfers between iPhone and Mac over Wi-Fi.</strong><br>By <a href="https://github.com/danialrp">Danial Panah</a></p>
 
 [![macOS checks](https://github.com/danialrp/TakePort/actions/workflows/macos.yml/badge.svg)](https://github.com/danialrp/TakePort/actions/workflows/macos.yml)
 
-TakePort is a native macOS app for reviewing recordings from **MoviePro** and **Final Cut Camera**. See new takes in one list, preview them on a larger screen, and keep the clips you choose in a Finder folder. Once the phone is paired and visible over Wi-Fi, you can work from the Mac without opening the iPhone share sheet.
+TakePort lets you browse files on a paired iPhone from your Mac and save the ones you want directly to Finder. Once you’ve set up Wi-Fi pairing, you can manage transfers from the Mac without opening the iPhone share sheet.
 
-[Screenshots](#screenshots) · [Install](#install) · [Use TakePort](#use-takeport) · [How it works](#how-it-works) · [Troubleshooting](#troubleshooting) · [Developer guide](#developer-guide)
+**Optimized for large files.** TakePort resumes interrupted transfers, reuses verified previews to avoid downloading the same file twice, and checks the completed copy against the original.
+
+## Current support
+
+The first release focuses on video. You can transfer recordings **from iPhone to Mac** and use the saved files in Final Cut Pro or another editor.
+
+| iPhone apps | File types | Destination |
+|---|---|---|
+| MoviePro and Final Cut Camera | MOV, MP4, M4V, MXF | A Finder folder of your choice, organized by app |
+
+The goal is to make Wi-Fi file transfer easy across more iPhone apps and file types. **Forks and contributions are welcome.** [Suggest an app or format](https://github.com/danialrp/TakePort/issues/new) or [help add support](CONTRIBUTING.md).
+
+[Screenshots](#screenshots) · [Install](#install) · [Use TakePort](#use-takeport) · [How it works](#how-it-works) · [Troubleshooting](#troubleshooting) · [Contribute](#contribute) · [Developer guide](#developer-guide)
 
 ## Screenshots
 
@@ -142,6 +154,14 @@ The importer can reuse a complete preview after checking it against the phone. I
 | A preview takes time | The first playback waits for a full download. Check the percentage and verify that the network stays connected. |
 | Delete outcome is uncertain | Refresh and inspect the phone before deciding what to do next. Do not automatically send another request. |
 | Moved checkout or missing service | Run the doctor, then follow [operations and recovery](docs/OPERATIONS.md). |
+
+## Contribute
+
+Which files would you like to move over Wi-Fi next? We may add more apps and formats in future releases. You can help shape what comes next.
+
+- [Open an issue](https://github.com/danialrp/TakePort/issues/new) with the app name, file extension and the workflow you want to support. Use a fictional filename and keep personal files private.
+- [Fork TakePort](https://github.com/danialrp/TakePort/fork) to try a new file type, add an app that exposes shared documents, or improve transfer speed and reliability.
+- [Send a pull request](https://github.com/danialrp/TakePort/compare) with a small, testable change. See the [contribution guide](CONTRIBUTING.md) for examples and checks.
 
 ## Developer guide
 

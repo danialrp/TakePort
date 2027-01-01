@@ -4,7 +4,11 @@
 
 **Platform**  Native macOS SwiftUI application and a per-user background scanner
 
-**Purpose**  Review takes in supported iPhone camera apps over Wi-Fi, select the useful recordings and import or discard individual clips.
+**Purpose**  Make file transfers between iPhone and Mac fast and easy over Wi-Fi. Optimize large transfers by resuming interrupted downloads, reusing verified cached data and checking file integrity.
+
+**Current release**  Import video files from MoviePro and Final Cut Camera on iPhone into Finder folders on Mac. Users can then open the files in Final Cut Pro or another editor.
+
+**Future scope**  Additional apps and file types are candidates for future releases. [Contributions and forks](../CONTRIBUTING.md) are welcome. Document the transfer direction and supported formats for each release.
 
 ## Acceptance criteria
 
