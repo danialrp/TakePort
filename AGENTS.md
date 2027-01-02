@@ -55,3 +55,7 @@ Keep import discovery independent from outgoing status. Exercise both wireless p
 ## Transfer recovery handoff
 
 Read the [persistent queue contract](specs/CONTRACTS.md#persistent-queue-and-segmented-delivery-in-mac-16). Use Health.swift, health.py, tests/test_resume.py and tests/QueueHarness.swift. Protect the outgoing journal and queue during upgrades. Never publish either. Check the sender and renewal locks before live maintenance. Never replay a commit, infer successful delivery from wake, dismiss a user's unresolved row or clear staging as part of a test. Test cleanup only on synthetic fixtures.
+
+## Visual review handoff
+
+For Mac 1.7 read [visual review](specs/CONTRACTS.md#visual-review), Review.swift, ReviewMedia.swift, ReviewBrowser.swift and the preview session in Panel.swift. Run tests/test_review.py through unittest and the native batch integration in tests/test_service.py. Test interaction with disposable media and an isolated project root. Keep thumbnails local, marks private, shortcut handling scoped and trash single-target. Never apply reviews to another version or turn review filters into scanner policy. Preserve the existing receiver and renewal baseline.

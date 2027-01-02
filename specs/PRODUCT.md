@@ -1,4 +1,4 @@
-# TakePort 1.6 product specification
+# TakePort 1.7 product specification
 
 **Owner and credit**  Danial Panah
 
@@ -8,7 +8,7 @@
 
 **iPhone to Mac**  Import video files from MoviePro and Final Cut Camera on iPhone into Finder folders on Mac. Users can then open the files in Final Cut Pro or another editor.
 
-**Mac to iPhone**  Send selected photos and videos from TakePort 1.6 to Photos through TakePort 1.4 for iOS. The development-signed receiver can process a queue while locked through Xcode Device Hub after initial permission and the first unlock after boot. See [installation](../ios/README.md) and [device validation](../VALIDATION.md).
+**Mac to iPhone**  Send selected photos and videos from TakePort 1.7 to Photos through TakePort 1.4 for iOS. The development-signed receiver can process a queue while locked through Xcode Device Hub after initial permission and the first unlock after boot. See [installation](../ios/README.md) and [device validation](../VALIDATION.md).
 
 **Future scope**  Additional apps and file types are candidates for future releases. [Contributions and forks](../CONTRIBUTING.md) are welcome. Document the transfer direction and supported formats for each release.
 
@@ -40,6 +40,16 @@
 | TP-17 | Show measured throughput and estimated remaining transfer time on imports, preview preparation and uploads when enough samples exist. Never count resumed bytes as new traffic. |
 | TP-18 | Report independent camera and Device Hub health, receiver availability and signing status. Offer manual diagnostics and confirmed early renewal. |
 | TP-19 | Group staging by ID, support explicit resume or confirmed discard, and protect committed, claimed and acknowledged jobs. Preserve source files. |
+
+## Visual review in 1.7
+
+| ID | Acceptance |
+|---|---|
+| TP-20 | Remember Grid or List. Display a poster, duration, oriented dimensions, FPS, codec, bitrate and supported HDR or Log tags for readable local video. Skim ten positions without opening a device connection. |
+| TP-21 | Persist favorites, rejection, zero to five stars and sorted millisecond markers per clip version. Favorite and rejected are mutually exclusive. Support seeking and removing markers. Never change media during review. |
+| TP-22 | Combine app and filename search with Favorites, Hide rejected, Rejected, Rated and With markers. Restrict selection to visible IDs after refresh. Support individual toggles, Command and Shift ranges. |
+| TP-23 | Import Selected and Import Favorites add eligible current clips once. Skip offline, stale, rejected, queued and saved entries. Keep all existing requests. Disable trash during multi-selection. Preserve independent auto-import behavior. |
+| TP-24 | Support the [review keys](../README.md#new-in-17--review-your-takes) in the active browser and player. Preserve text editing and system shortcuts. Navigation keeps the preview session order. |
 
 ## Outgoing queue behavior
 

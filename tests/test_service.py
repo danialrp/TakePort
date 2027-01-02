@@ -91,6 +91,31 @@ class Agent(unittest.TestCase):
         self.assertEqual(imp.main(),0)
         self.assertEqual(list(self.dest.rglob('*.mov')),[dest])
         self.assertFalse(list((self.dest/'.incoming').iterdir()))
+    def test_native_batch_to_both_app_folders(self):
+        clip = self.root / "sample.mov"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                        "testsrc2=size=128x96:duration=1:rate=12", "-c:v",
+                        "mpeg4", clip], check=True, timeout=30)
+        self.files.data = clip.read_bytes()
+        self.files.info["st_size"] = len(self.files.data)
+        self.assertEqual(imp.main(), 0)
+        ids = [row["id"] for row in self.read("clips.json")]
+        self.assertEqual(len(set(ids)), 2)
+        harness = self.root / "batch"
+        subprocess.run(["swiftc", "-parse-as-library", "-warnings-as-errors",
+                        "Review.swift", "ReviewMedia.swift", "tests/ReviewHarness.swift",
+                        "-o", harness], check=True, timeout=100)
+        subprocess.run([harness, self.state, "--batch", *ids, *ids], check=True, timeout=30)
+        self.assertEqual(len(list(self.state.glob("request-*"))), 2)
+        self.assertEqual(imp.main(), 0)
+        self.assertEqual(imp.main(), 0)
+        self.assertFalse(list(self.state.glob("request-*")))
+        self.assertFalse((self.state / "auto-since").exists())
+        self.assertEqual(len(list(self.dest.rglob("*.mov"))), 2)
+        for app in imp.APPS.values():
+            self.assertEqual((self.dest / app / "clip.mov").read_bytes(), self.files.data)
+        self.assertCountEqual([row["id"] for row in self.read("history.json")], ids)
+
     def test_preview_without_import(self):
         self.assertEqual(imp.main(),0)
         clip=self.read('clips.json')[0]

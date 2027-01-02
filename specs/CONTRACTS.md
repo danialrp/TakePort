@@ -15,6 +15,7 @@ Paths below are relative to the project root unless a prefix is shown. The produ
 | File | Producer | Meaning |
 |---|---|---|
 | clips.json | Successful scanner or verified deletion | Array with id, app, bundle, path, name, size, time, imported. A stale snapshot may remain offline. |
+| clip-reviews.json | Mac review browser | Private versioned review map and layout. See [visual review](#visual-review). |
 | history.sqlite | Importer | Durable imports and location records. Preserve this even if media moves. |
 | history.json | Importer | Rows with id, app, name, path, size, seconds, via, time and optional trash. Swift also checks actual existence. |
 | trashed.json | Historical migration | Maps original Mac paths to recorded Trash events. The phone delete command does not write this file. |
@@ -95,3 +96,9 @@ The optional `tools/renew_receiver.py` worker owns private `state/renewal/`. Its
 `source` identifies the private input snapshot. `target` binds the configured phone and team. `install` identifies the observed app location. `version` contains the receiver version and build. The worker compares these values to prevent unintended replacement. All fingerprints remain private. A status of `Current` means the recorded window has not opened. It conveys no live connectivity result.
 
 The worker defers when the receiver heartbeat is at most 15 seconds old or an inbox entry ends in `.part`, `.payload`, `.working`, `.ready`, `.commit`, `.tpchunk` or `.discard`. A sender paused by installation can be retried after the lock is released. A published job with uncertain status still requires a read-only receipt check.
+
+## Visual review
+
+The Mac writes `state/clip-reviews.json` atomically with owner-only permissions. Version 1 has integer `version`, Boolean `grid` and a `reviews` dictionary keyed by the scanner's lowercase 64-character hexadecimal clip ID. Values hold Boolean `favorite` and `rejected`, integer `stars` from 0 to 5 and an ascending unique integer array `markers` in milliseconds. Zero clears a rating. New points within 100 ms of an existing point are ignored. Empty reviews are omitted. An unknown schema or invalid entry prevents overwriting the original file. Never export the file, even without filenames.
+
+The default layout is Grid. Selection, filters, playhead and decoded images are transient. A changed clip version receives a new ID. A missing clip can leave a dormant review. The scanner ignores these marks. Batch actions create ordinary request files with exclusive creation and no symlink following. No batch action removes a request. The scanner decides transfer order, rechecks stability and publishes each verified copy independently.

@@ -8,6 +8,7 @@ macOS launchd → .venv/bin/python importer.py → paired iPhone over Network
               state/ and SQLite          House Arrest + AFC Documents
                        ↕                           ↕
 TakePort.app → Panel.swift → prefetch.py → verified temp file → AVPlayer
+                 ├─ ReviewBrowser.swift → Review.swift and ReviewMedia.swift
                  ├─ confirmed action → delete_clip.py → one device file
                  └─ SendPhotos.swift → send_photos.py → TakePort iOS inbox
                                             ↳ Device Hub or foreground AFC
@@ -75,3 +76,9 @@ The camera scanner and the renewal worker have independent login jobs. The renew
 SendPhotos.swift owns an atomic private queue. The sender persists a publication marker before either transport can make an upload eligible for Photos. Recovery starts with a receipt check for any ambiguous state. Device Hub segments allow large sends to resume without reopening Photos. Legacy receivers still use their previous transport. See [the transport contract](../specs/CONTRACTS.md#persistent-queue-and-segmented-delivery-in-mac-16).
 
 Health.swift renders snapshots from health.py. Diagnostics distinguish scanner freshness, Device Hub availability, receiver inventory and optional renewal. The exclusive outgoing lock coordinates cleanup with individual sends. Both take a shared installation lock. The renewal worker takes the exclusive installation lock for final checks and installation.
+
+## Visual review
+
+ReviewBrowser.swift renders visible tiles in a lazy grid with one column for List. Review.swift owns selection, conflict handling, review persistence, physical key mapping and batch eligibility. The player freezes navigation order on open and replaces its player per ID. Focus cleanup checks the original ID so an outgoing player cannot remove another clip's priority. The search field, attached dialogs and inactive windows keep their own key handling.
+
+ReviewMedia.swift uses a single background operation queue. Visible hover frames take priority over outstanding posters. Canceled requests skip pending decode work. The decoder accepts regular files of the expected size from History or the ready preview cache. It rechecks identity before and after decoding. File-only ffprobe and FFmpeg read the first video stream. Hover seeks to the center of each tenth of the duration. Artwork lives in two in-memory caches with cost limits of 12 MiB for posters and 8 MiB for hover frames. No thumbnail worker connects to the phone.

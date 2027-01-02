@@ -29,9 +29,12 @@ def project():
     config = json.loads((ROOT / 'device.json').read_text())
     require(config.get('serial') and config.get('apps') == importer.APPS, 'Check private device configuration')
     require(os.access(importer.PROBE, os.X_OK), 'ffprobe is unavailable')
+    require(any(os.access(Path(folder) / 'ffmpeg', os.X_OK)
+                for folder in ('/opt/homebrew/bin', '/usr/local/bin', '/opt/local/bin')),
+            'ffmpeg is unavailable for review frames')
     require((ROOT/'device.json').stat().st_mode & 0o077 == 0, 'device.json permissions too broad')
     require(STATE.stat().st_mode & 0o077 == 0, 'Private state directory permissions too broad')
-    for name in ('prefetch.py','preview_store.py','delete_clip.py','importer.py','send_photos.py','coredevice_send.py','Panel.swift','SendPhotos.swift','Health.swift','health.py','ios/README.md','design/TakePort.png'):
+    for name in ('prefetch.py','preview_store.py','delete_clip.py','importer.py','send_photos.py','coredevice_send.py','Panel.swift','Review.swift','ReviewMedia.swift','ReviewBrowser.swift','SendPhotos.swift','Health.swift','health.py','ios/README.md','design/TakePort.png'):
         require((ROOT / name).is_file(), 'Missing ' + name)
     return 'local environment, device config, permissions and helpers'
 

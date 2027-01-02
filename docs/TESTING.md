@@ -8,7 +8,7 @@ Run from the project root. Read [the baseline and measurements](../VALIDATION.md
 .venv/bin/python -m unittest -v
 .venv/bin/python -m coverage run --branch --source=importer,preview,delete_clip,prefetch,preview_store,send_photos,coredevice_send,health,tools.renew_receiver -m unittest -v
 .venv/bin/python -m coverage report -m
-swiftc -parse-as-library -warnings-as-errors -typecheck Panel.swift SendPhotos.swift Health.swift -framework AVKit
+swiftc -parse-as-library -warnings-as-errors -typecheck Panel.swift SendPhotos.swift Health.swift Review.swift ReviewMedia.swift ReviewBrowser.swift -framework AVKit
 swiftc -parse-as-library -warnings-as-errors -typecheck ios/*.swift
 mkdir -p state/bench
 swiftc -warnings-as-errors -parse-as-library SendPhotos.swift tests/QueueHarness.swift -o state/bench/queue
@@ -84,3 +84,15 @@ Run `.venv/bin/python -m unittest tests.test_renewal` for simulated renewal, pro
 ## Release 1.6
 
 Run the native queue harness for restored ordering, publication markers, corrupted snapshots and rate calculations. Use the Swift inbox fixture with a generated file, a complete segment and a truncated attempt. Verify that the resumed transfer skips the completed bytes, produces a single receipt and refuses cleanup after publication. Only use explicitly authorized generated media on a real phone. Confirm the receiver version, signature, baseline and stored receipt before reporting success.
+
+## Release 1.7
+
+Run the normal suite. For a targeted check run the following command.
+
+```sh
+.venv/bin/python -m unittest -v tests.test_review tests.test_service.Agent.test_native_batch_to_both_app_folders
+```
+
+The native review harness checks every ordered pair of 32 range endpoints, 2,000 selection and refresh steps, 32 eligibility combinations, persistence and corrupt snapshots, physical keys, rotation, color tags, ten distinct frames and replacement of a file at the same path. The scanner integration queues two same-named videos with different IDs through Swift and verifies the two destination folders and history after a second scan.
+
+For manual checks use a separate signed test bundle with a disposable project root and simulated scanner and preview worker. Test Grid and List, ordinary and modifier clicks, keyboard navigation, typing in search, rejection, marker seek, filters and both batch actions. Confirm that existing requests survive and trash is disabled with multiple selections. Check offline playback from a complete local copy. Inspect the installed build separately without creating requests or changing user marks.

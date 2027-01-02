@@ -94,7 +94,7 @@ Finish active work and quit the client. Unload the user job using step 3 above. 
 
 ### Upgrading the iPhone receiver
 
-The Mac build and iOS installation are separate. For resumable locked delivery use Mac 1.6 with receiver 1.4 (build 5). Earlier build 4 supports locked single-payload transfers. Before quitting the Mac client, resolve any **Unconfirmed** items with **Check**. Mac 1.6 saves queued rows locally. Finish the previous version’s in-memory queue before upgrading.
+The Mac build and iOS installation are separate. For resumable locked delivery use Mac 1.6 or 1.7 with receiver 1.4 (build 5). Earlier build 4 supports locked single-payload transfers. Before quitting the Mac client, resolve any **Unconfirmed** items with **Check**. Mac 1.6 saves queued rows locally. Finish the previous version’s in-memory queue before upgrading.
 
 Follow the [iPhone setup](../ios/README.md#install-on-iphone) with the existing signing team and bundle identifier. Keep the private team setting in the ignored local configuration. For a manual upgrade, disable the renewal job first, install the new build, then run renewal setup again with its exact signed artifact. The worker keeps the version selected at setup. Verify add-only Photos access and wireless pairing in Device Hub. After a reboot unlock the phone once. Verify delivery with an approved test file and a matching save receipt. The local doctor checks the Mac installation and does not validate signing on the phone.
 
@@ -158,3 +158,9 @@ This leaves the camera scanner, phone app and media intact.
 Open Health and choose Run Diagnostics. A cached paired device can remain listed when the app inventory is unreachable. Check Finder discovery for camera imports separately from Device Hub for sending. The inbox check never requests Photos access. A live save receipt is required for delivery confirmation.
 
 Use Transfer recovery to resume or discard only eligible staging. If renewal is waiting for a partial, finish the send or explicitly discard that upload. Resolve pending saves using Check. Never remove a working claim to force a retry. Use Renew Now only after verifying the configured baseline and when the sender is idle. A failed early attempt leaves the normal schedule in place.
+
+## Review browser in 1.7
+
+Upgrade the Mac app with the normal build procedure. The scanner, phone receiver and signing job need no migration. Preserve private state, including clip-reviews.json. A missing file starts with empty reviews. If a review warning appears, quit the Mac client and preserve the original before any repair. Check permissions and free space. Restore a known good private copy if available.
+
+If a thumbnail is missing, check for Ready or On Mac, file availability, matching size, video stream and codec support. Both media tools must be executable. The decoder searches /opt/homebrew/bin, /usr/local/bin and /opt/local/bin. Missing HDR or Log tags leave that label blank. For a disabled batch action, check Wi-Fi, active filters, saved files, existing requests and rejection marks.

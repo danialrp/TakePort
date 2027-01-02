@@ -11,7 +11,25 @@ Import camera clips into Finder or send photos and videos to iPhone Photos over 
 
 **Large camera imports.** TakePort resumes interrupted downloads, reuses verified previews and checks the completed copy against the original.
 
-## New in 1.6
+## New in 1.7 · Review your takes
+
+Open **On iPhone** and choose Grid or List. The Mac remembers the layout. When a full preview or Mac copy is available, move across the thumbnail to skim ten positions. Duration, dimensions, frame rate, codec and bitrate come from the file. HDR and Log labels require explicit metadata. You can still select and import while previews are preparing.
+
+Click a clip to select it. Use **⌘ click** to toggle, **Shift click** for a range or the circle on each card. **Import Selected** queues eligible clips from the selection. **Import Favorites** uses all favorites matching your current app, search and review filters. Both skip rejected, saved and already queued clips. For example, favorite three takes and filter by MoviePro to import just the MoviePro favorites.
+
+| Shortcut | Action |
+|---|---|
+| Space | Open a preview or pause and resume playback |
+| ← / → | Previous or next visible take, including in the player |
+| F / X | Toggle favorite or reject. Reject keeps the file. Press X again to restore. |
+| 1–5 / 0 | Rate or clear the rating |
+| M | Add a marker at the playhead. Click its timestamp to jump back or its × to remove it. |
+| I | Import eligible selected takes or the current preview |
+| ⌘ A / Esc | Select all visible clips, clear selection or dismiss the player |
+
+Use the keyboard button for a reminder. F, X and ratings apply to the selection in the browser and the current clip in the player. Review marks stay on this Mac. They do not cancel pending requests, modify originals or change the automatic import setting. For selective imports, keep **Auto-import new clips** off. Trash is disabled during multi-selection.
+
+## Transfer recovery introduced in 1.6
 
 - **Keep your send queue.** Quit or restart the Mac and return to the same selection. A restored queue waits for your explicit action.
 - **Resume large uploads.** With receiver 1.4 and Device Hub, Pause stops at a segment boundary. Resume skips complete segments of the unchanged file. The receiver verifies the assembled video or photo before saving.
@@ -24,7 +42,7 @@ Upgrade the [receiver](ios/README.md) to 1.4 for segmented transfers and recover
 
 **iPhone → Mac** · Import camera recordings for Final Cut Pro or another editor.
 
-**Mac → iPhone** · Drop photos or videos into the Mac window, review the queue and send them one at a time to Photos. This direction requires [TakePort for iPhone](ios/README.md), a separate native iOS 17+ build with add-only Photos permission. With TakePort 1.6 on Mac, receiver 1.4 and Xcode Device Hub, the iPhone can stay locked after [one-time setup](ios/README.md#locked-delivery). See [device tests](VALIDATION.md).
+**Mac → iPhone** · Drop photos or videos into the Mac window, review the queue and send them one at a time to Photos. This direction requires [TakePort for iPhone](ios/README.md), a separate native iOS 17+ build with add-only Photos permission. With TakePort 1.7 on Mac, receiver 1.4 and Xcode Device Hub, the iPhone can stay locked after [one-time setup](ios/README.md#locked-delivery). See [device tests](VALIDATION.md).
 
 | iPhone apps | File types | Destination |
 |---|---|---|
@@ -149,7 +167,7 @@ The default folders are `~/Movies/iPhone/MoviePro` and `~/Movies/iPhone/Final Cu
 
 ### Preview status
 
-**Waiting → Connecting → Buffering → Verifying → Ready** shows the normal sequence. The header reports ready count, progress and buffered bytes. Selecting a different clip prioritizes it and preserves the earlier partial. Imports take priority over preview transfers.
+**Waiting → Connecting → Buffering → Verifying → Ready** shows the normal sequence. The header reports ready count, progress and buffered bytes. Opening a different preview prioritizes it and preserves the earlier partial. Imports take priority over preview transfers.
 
 A verified preview plays from a temporary local file. Quitting the app stops the preview worker. Reopening it can reuse files from the current boot. The scanner or app clears earlier boot sessions on the next run. Deleting an original removes its preview. A successful scan clears obsolete versions. Temporary files can disappear and are unsuitable as backups.
 
@@ -204,7 +222,7 @@ For an isolated test checkout, install the development requirements after step 2
 ```sh
 uv pip install --python .venv/bin/python -r requirements-dev.txt
 .venv/bin/python -m unittest -v
-swiftc -parse-as-library -warnings-as-errors -typecheck Panel.swift SendPhotos.swift Health.swift -framework AVKit
+swiftc -parse-as-library -warnings-as-errors -typecheck Panel.swift SendPhotos.swift Health.swift Review.swift ReviewMedia.swift ReviewBrowser.swift -framework AVKit
 ```
 
 | Documentation | Contents |

@@ -4,4 +4,6 @@ Read [AGENTS.md](AGENTS.md) first. It is the shared project instruction file. Fo
 
 For signing work, follow the [renewal handoff](AGENTS.md#receiver-renewal-handoff). Start with isolated tests. Keep setup, live provisioning and Keychain actions separate from routine development. Review the [publication checklist](SECURITY.md#before-publishing) before committing.
 
-For Mac 1.6 and receiver 1.4 see [transfer recovery](AGENTS.md#transfer-recovery-handoff). Keep queued jobs, partials and publication markers private and intact. Include Health.swift when type-checking the Mac client.
+For Mac 1.6 or 1.7 and receiver 1.4 see [transfer recovery](AGENTS.md#transfer-recovery-handoff). Keep queued jobs, partials and publication markers private and intact. Include Health.swift when type-checking the Mac client.
+
+For the Mac 1.7 browser follow [the review handoff](AGENTS.md#visual-review-handoff). Include the three Review Swift sources in builds and use disposable fixtures for UI tests.

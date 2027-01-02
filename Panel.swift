@@ -127,6 +127,35 @@ struct PlayerSurface:NSViewRepresentable {
         if view.player !== player { view.player=player }
     }
 }
+struct ReviewDeck:View {
+    let session: ReviewSession
+    @Binding var selection: ClipSelection
+    let saved: [String:URL]
+    let online, canDelete: Bool
+    let queued: Set<String>
+    @Binding var cache: CacheSnapshot?
+    @ObservedObject var reviews: ReviewStore
+    let batch: ([String])->Void
+    let delete: (Clip)->Void
+    @State private var cursor: Int?
+    var body: some View {
+        let index = cursor ?? session.start
+        let clip = session.clips[index]
+        let waiting = queued.contains(clip.id)
+        Preview(clip:clip,local:saved[clip.id],onImport:{batch([clip.id])},onDelete:{delete(clip)},
+            canDelete:canDelete && !waiting,canImport:online && saved[clip.id] == nil && !waiting && !reviews[clip.id].rejected,
+            cache:$cache,reviews:reviews,position:index,count:session.clips.count,
+            step:{ delta in
+                if session.clips.indices.contains(index + delta) {
+                    cursor = index + delta
+                    if selection.ids.count <= 1 {
+                        selection.select(session.clips[index+delta].id,order:session.clips.map(\.id))
+                    }
+                }
+            }).id(clip.id)
+    }
+}
+
 struct Preview:View {
     let clip:Clip
     let local:URL?
@@ -135,7 +164,66 @@ struct Preview:View {
     let canDelete:Bool
     let canImport:Bool
     @Binding var cache:CacheSnapshot?
+    @ObservedObject var reviews: ReviewStore
+    let position, count: Int
+    let step: (Int)->Void
     @Environment(\.dismiss) var dismiss
+    var value: ClipReview { reviews[clip.id] }
+    func apply(_ action: ReviewAction) { reviews.apply(action,to:[clip.id]) }
+    func marker() {
+        if let player, player.currentItem?.status == .readyToPlay { apply(.mark(player.currentTime().seconds)) }
+    }
+    func handle(_ key: ReviewKey) -> Bool {
+        switch key {
+        case .previous: step(-1)
+        case .next: step(1)
+        case .favorite: apply(.favorite)
+        case .reject: apply(.reject)
+        case .rate(let stars): apply(.rate(stars))
+        case .marker: marker()
+        case .send: if canImport { onImport(); dismiss() }
+        case .space:
+            if let player {
+                if player.rate == 0 {
+                    if player.currentTime() >= player.currentItem?.duration ?? .positiveInfinity { player.seek(to:.zero) }
+                    player.play()
+                } else {player.pause()}
+            }
+        default: return false
+        }
+        return true
+    }
+    var reviewBar: some View {
+        VStack(spacing:8) {
+            HStack(spacing:14) {
+                Button {step(-1)} label:{Image(systemName:"chevron.left")}.disabled(position == 0).help("Previous clip")
+                Text("\(position+1) / \(count)").monospacedDigit()
+                Button {step(1)} label:{Image(systemName:"chevron.right")}.disabled(position+1 >= count).help("Next clip")
+                Divider().frame(height:18)
+                ReviewToggles(value:value,apply:apply)
+                if value.rejected { Text("Rejected").foregroundStyle(.orange).font(.caption) }
+                ReviewStars(count:value.stars){apply(.rate($0))}
+                Spacer()
+                Button(action:marker) {Label("Add Marker",systemImage:"bookmark")}.disabled(busy || !failed.isEmpty).help("Mark this time (M)")
+            }
+            if !value.markers.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack {
+                        ForEach(value.markers,id:\.self) { point in
+                            HStack(spacing:6) {
+                                Button(reviewTime(Double(point)/1000,precise:true)) {
+                                    player?.seek(to:CMTime(value:Int64(point),timescale:1000),toleranceBefore:.zero,toleranceAfter:.zero)
+                                }.buttonStyle(.link).disabled(player == nil)
+                                Button {apply(.remove(point))} label:{ Image(systemName:"xmark.circle") }
+                                    .buttonStyle(.plain).help("Remove marker")
+                            }.font(.caption.monospacedDigit()).padding(5).background(.quaternary,in:RoundedRectangle(cornerRadius:5))
+                        }
+                    }
+                }.frame(height:32)
+            }
+            if !reviews.message.isEmpty {Text(reviews.message).foregroundStyle(.red)}
+        }.frame(width:690)
+    }
     @State var player:AVPlayer?
     @State var filename="preview-"+UUID().uuidString+".json"
     @State var failed=""
@@ -170,7 +258,7 @@ struct Preview:View {
             return
         }
         if p.currentItem?.status == .failed {failed="Cannot play this format on this Mac.";return}
-        if p.currentItem?.status == .readyToPlay && (p.timeControlStatus == .playing || p.currentTime().seconds>0.1) {busy=false}
+        if p.currentItem?.status == .readyToPlay {busy=false}
         if p.currentTime().seconds>0.1 && !fm.fileExists(atPath:file(filename+".playing").path){
             try? Data((local == nil ? "Cache" : "Local").utf8).write(to:file(filename+".playing"))
         }
@@ -180,7 +268,7 @@ struct Preview:View {
         VStack(spacing:14){
             HStack {
                 VStack(alignment:.leading,spacing:5){
-                    Text(clip.name).font(.headline)
+                    Text(clip.name).font(.headline).lineLimit(1).truncationMode(.middle)
                     Text(local==nil ? (player==nil ? "Preparing a temporary preview" : "Playing from preview cache") : "Playing the Mac copy").foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -209,6 +297,7 @@ struct Preview:View {
                 }
                 if !failed.isEmpty {Text(failed).foregroundStyle(.white).padding().background(.black.opacity(0.85))}
             }.frame(width:690,height:400).clipShape(RoundedRectangle(cornerRadius:10))
+            reviewBar
             HStack{
                 Text(clip.app+"   ·   "+bytes(clip.size)).foregroundStyle(.secondary)
                 Spacer()
@@ -217,12 +306,16 @@ struct Preview:View {
                 }
                 if local==nil && canImport {Button("Import to Mac"){onImport();dismiss()}.buttonStyle(ImportButton())}
             }
-        }.padding(20).onAppear{connect()}
+        }.frame(width:690).padding(20).onAppear{connect()}
+        .background(ReviewKeys { key,_ in handle(key) }.frame(width:0,height:0))
         .onReceive(Timer.publish(every:0.4,on:.main,in:.common).autoconnect()){_ in update()}
         .onDisappear{
             player?.pause()
             player?.replaceCurrentItem(with:nil)
-            if local == nil {try? fm.removeItem(at:file("preview-focus.json"))}
+            struct Focus: Decodable { let id:String }
+            if local == nil, let focus:Focus=read("preview-focus.json"),focus.id == clip.id {
+                try? fm.removeItem(at:file("preview-focus.json"))
+            }
             try? fm.removeItem(at:file(filename+".playing"))
         }
     }
@@ -276,7 +369,9 @@ struct Panel:View {
     @State private var download = TransferMeter()
     @StateObject private var outgoing = PhotoQueue(project:base)
     @State var filter="All apps"
-    @State var preview:Clip?
+    @State var preview:ReviewSession?
+    @State private var selection = ClipSelection()
+    @StateObject private var reviews = ReviewStore(location:file("clip-reviews.json"))
     @State var detail:Item?
     @State var synced:Date?
     let clock=Timer.publish(every:1,on:.main,in:.common).autoconnect()
@@ -477,53 +572,29 @@ struct Panel:View {
             }
         }
     }
-    func cacheStatus(_ c:Clip,_ saved:Bool,_ queued:Bool)->some View {
-        let entry=cache?.entries[c.id]
-        let text=saved ? "On Mac" : (queued ? "Queued" : (entry?.label(c.size) ?? "Waiting"))
-        return VStack(alignment:.leading,spacing:4){
-            HStack(spacing:4){
-                if saved || text=="Ready" {
-                    Image(systemName:"checkmark.circle.fill").foregroundStyle(.green).accessibilityHidden(true)
-                } else if text=="Low space" {
-                    Image(systemName:"exclamationmark.triangle.fill").foregroundStyle(.orange).accessibilityHidden(true)
-                }
-                Text(text).fontWeight(.medium)
-                    .foregroundStyle(text=="Waiting" || text=="Offline" ? Color.secondary : Color.primary)
-            }.font(.caption.monospacedDigit())
-            if !saved && !queued,let entry=entry,entry.phase != "Ready" {
-                ProgressView(value:Double(entry.done),total:Double(c.size)).tint(.blue).controlSize(.small)
-            }
-        }.frame(width:105,alignment:.leading)
+    var savedClips:[String:URL] {
+        let ids = Set(clips.map(\.id))
+        var result = [String:URL]()
+        for item in items where ids.contains(item.id) && item.exists {
+            result[item.id] = URL(fileURLWithPath:item.path)
+        }
+        return result
     }
-    func clipRow(_ c:Clip)->some View {
-        let item=items.first(where:{$0.id==c.id && $0.exists})
-        let waiting=queue.contains(c.id)
-        return HStack(spacing:10){
-            Image(systemName:"film").font(.title3).foregroundStyle(brandColor)
-            VStack(alignment:.leading,spacing:3){
-                Text(c.name).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
-                Text(c.app).foregroundStyle(.secondary).font(.caption)
-            }.frame(minWidth:142,maxWidth:.infinity,alignment:.leading)
-            Text(bytes(c.size)).frame(width:84,alignment:.leading)
-            Text(stamp(c.time)).font(.system(size:12,design:.monospaced)).frame(width:156)
-            cacheStatus(c,item != nil,waiting)
-            Button {preview=c} label:{Label(item == nil ? "Preview":"Play",systemImage:"play.fill")}
-                .disabled(item == nil && !online && cache?.url(c)==nil)
-                .help(item == nil ? "Play a ready preview or buffer this clip first":"Play the Mac copy")
-            if let item=item {
-                Button("Show in Finder"){NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath:item.path)])}.frame(width:108)
-            } else {
-                Group {
-                    if waiting {
-                        Button("Cancel"){request(c)}.buttonStyle(.bordered)
-                    } else {
-                        Button("Import"){request(c)}.buttonStyle(ImportButton()).disabled(!online)
-                    }
-                }.frame(width:100)
-            }
-            DeleteControl(clip:c,compact:true){removeFromPhone(c)}
-                .disabled(!online || waiting || progress != nil)
-        }.padding(.horizontal,13).padding(.vertical,11)
+    func batch(_ ids:[String]) {
+        update()
+        guard online,let catalog:[Clip]=read("clips.json"),
+              !fm.fileExists(atPath:file("history.json").path) || (read("history.json") as [Item]?) != nil else {
+            error="Refresh the iPhone list before importing."
+            return
+        }
+        let eligible = ReviewImports.eligible(ids,catalog:Set(catalog.map(\.id)),
+            saved:Set(savedClips.keys),queued:queue,
+            rejected:Set(ids.filter{reviews[$0].rejected}),online:online)
+        let result=ReviewImports.enqueue(eligible,in:file(""))
+        update()
+        if result.added > 0 && !running {refresh()}
+        if result.failed > 0 {error="Could not queue \(result.failed) of the selected clips."}
+        notice=result.added > 0 ? "Added \(result.added) to the import queue." : "No new eligible clips to import."
     }
     func row(_ item:Item) -> some View {
         HStack(spacing:10) {
@@ -568,16 +639,15 @@ struct Panel:View {
             } else if tab == 2 {
                 SendPhotos(queue:outgoing, gold:brandColor)
                     .disabled(["renew","discard"].contains(health.busy))
+            } else if tab == 0 {
+                ReviewBrowser(clips:available,saved:savedClips,cache:cache,online:online,
+                    allowDelete:online && progress == nil,queued:queue,reviews:reviews,
+                    open:{preview=$0},request:request,delete:removeFromPhone,batch:batch,selection:$selection)
             } else {
                 ScrollView {
                     LazyVStack(spacing:0){
-                        if tab==0 {
-                            if available.isEmpty {Text(clips.isEmpty ? "Connect your iPhone to the same Wi-Fi and click Refresh." : "No matching clips.").foregroundStyle(.secondary).padding(32)}
-                            ForEach(available){clip in clipRow(clip);Divider().padding(.horizontal,12)}
-                        } else {
-                            if visible.isEmpty {Text("No matching imports.").foregroundStyle(.secondary).padding(32)}
-                            ForEach(visible){item in row(item);Divider().padding(.horizontal,12)}
-                        }
+                        if visible.isEmpty {Text("No matching imports.").foregroundStyle(.secondary).padding(32)}
+                        ForEach(visible){item in row(item);Divider().padding(.horizontal,12)}
                     }
                 }.frame(maxWidth:.infinity,maxHeight:.infinity).background(Color(nsColor:.textBackgroundColor),in:RoundedRectangle(cornerRadius:12))
             }
@@ -600,9 +670,10 @@ struct Panel:View {
         }.padding(22).frame(minWidth:940,minHeight:625)
         .modifier(PhotoDrop(outgoing:outgoing) { tab=2 })
         .disabled(removing != nil)
-        .sheet(item:$preview){c in
-            let saved=items.first(where:{$0.id==c.id && $0.exists})
-            Preview(clip:c,local:saved.map{URL(fileURLWithPath:$0.path)},onImport:{if saved == nil && !queue.contains(c.id){request(c)}},onDelete:{removeFromPhone(c)},canDelete:online && !queue.contains(c.id) && progress == nil,canImport:saved == nil && !queue.contains(c.id),cache:$cache)
+        .sheet(item:$preview){session in
+            ReviewDeck(session:session,selection:$selection,saved:savedClips,online:online,
+                canDelete:online && progress == nil && selection.ids.count <= 1,
+                queued:queue,cache:$cache,reviews:reviews,batch:batch,delete:removeFromPhone)
         }
         .sheet(item:$detail){item in
             VStack(alignment:.leading,spacing:14) {
@@ -626,7 +697,7 @@ struct Panel:View {
         .environment(\.layoutDirection,.leftToRight)
         .environment(\.locale,Locale(identifier:"en_US"))
         .onAppear{update();checkWorker();NSApp.activate(ignoringOtherApps:true); if !running{refresh()}}
-        .onReceive(clock){_ in checkWorker();if preview == nil {update()} }
+        .onReceive(clock){_ in checkWorker();update() }
         .onDisappear{
             outgoing.stop()
             if let job=worker,job.isRunning { job.terminate() }
