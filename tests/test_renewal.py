@@ -87,7 +87,7 @@ class Renewal(unittest.TestCase):
         self.build.assert_not_called()
 
     def test_busy_or_pending(self):
-        for suffix in ['.ready', '.part', '.commit', '.working', '.payload']:
+        for suffix in ['.ready', '.part', '.commit', '.working', '.payload', '.tpchunk', '.discard']:
             self.phone.listing.return_value = {'id' + suffix: {}}
             with self.assertRaises(r.Stop):
                 self.invoke()

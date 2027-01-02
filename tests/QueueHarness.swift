@@ -48,6 +48,41 @@ func bytes(_ n:Int64) -> String { String(n) }
         precondition(queue.jobs.allSatisfy { $0.phase == "saved" })
         let sequence = try String(contentsOf: base.appendingPathComponent("seen"), encoding: .utf8)
         precondition(sequence == "One space.png\nTwo.mp4\nTHREE.JPG\n")
+        let restored = PhotoQueue(project:base)
+        precondition(restored.jobs.map(\.id) == queue.jobs.map(\.id))
+        precondition(restored.jobs.allSatisfy {$0.phase == "saved"})
+        let stateFile = base.appendingPathComponent("state/send-queue.json")
+        let permissions = try files.attributesOfItem(atPath:stateFile.path)[.posixPermissions] as? NSNumber
+        precondition(permissions?.intValue == 0o600)
+        var record = try JSONSerialization.jsonObject(with:Data(contentsOf:stateFile)) as! [String:Any]
+        var rows = record["jobs"] as! [[String:Any]]
+        rows[0]["phase"] = "sending"
+        rows[1]["phase"] = "sending"
+        rows[2]["phase"] = "saving"
+        record["jobs"] = rows
+        let journal = base.appendingPathComponent("state/outgoing")
+        try files.createDirectory(at:journal,withIntermediateDirectories:true)
+        try Data().write(to:journal.appendingPathComponent(queue.jobs[1].id+".published"))
+        try JSONSerialization.data(withJSONObject:record).write(to:stateFile)
+        let reopened = PhotoQueue(project:base)
+        precondition(reopened.jobs.map(\.phase) == ["blocked","unknown","unknown"])
+        reopened.send()
+        precondition(reopened.active == nil)
+        reopened.clear()
+        precondition(reopened.jobs.count == 3)
+        var meter = TransferMeter()
+        meter.sample(50_000_000, now:1)
+        meter.sample(52_000_000, now:2)
+        precondition(meter.rate == 2_000_000)
+        precondition(meter.summary(total:58_000_000,now:2).contains("0:03"))
+        meter.sample(1, now:3)
+        precondition(meter.rate == 0)
+        try Data("bad JSON".utf8).write(to:stateFile)
+        let damaged = PhotoQueue(project:base)
+        precondition(!damaged.storageError.isEmpty)
+        let untouched = try Data(contentsOf:stateFile)
+        precondition(untouched == Data("bad JSON".utf8))
+        print("PASS persistent queue, crash recovery, publication fence, corrupt state, throughput and ETA")
         print("PASS file URL providers, multi-drop order, filters, manual start, stop and resume, single delivery")
     }
 }

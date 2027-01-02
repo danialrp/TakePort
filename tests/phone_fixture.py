@@ -46,6 +46,7 @@ def start():
 
     core.CoreDevice.supports_background = foreground_only
     send.imp.BASE = BASE
+    send.imp.STATE = BASE / "state"
     send.imp.list_devices = devices
     send.imp.create_using_usbmux = connect
     send.imp.HouseArrestService.create = vend

@@ -37,6 +37,7 @@ class Pipeline(unittest.TestCase):
     def run_queue(self, names, expected):
         r = self.root
         (r/'publications').write_text('')
+        (r/'state/send-queue.json').unlink(missing_ok=True)
         output = subprocess.check_output([r/'queue',r,*names],text=True,timeout=75)
         self.assertEqual(output.strip().splitlines(),expected)
         self.assertEqual((r/'publications').read_text().splitlines(),names)

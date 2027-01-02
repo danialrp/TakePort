@@ -69,3 +69,9 @@ The camera scanner and the renewal worker have independent login jobs. The renew
 3. **Sign.** Reuse a verified pending build when eligible. Otherwise, temporarily move only matching profiles with insufficient validity, request Xcode automatic provisioning and restore the cache. Verify the signature and require the same app version and build plus an expiry later than both the baseline and the next 72 hours.
 4. **Install.** Take the exclusive sender lock, repeat device and inbox checks and update in place. Require a matching installation acknowledgement and a fresh scoped inventory. Only then record the expiry of the verified artifact. A lost acknowledgement can require review if the installation location changed.
 5. **Recover.** Retry transient failures on the next check. Near expiry, request a local notification. Preserve the existing receiver, pending media, settings and import history throughout.
+
+## Mac 1.6 transfer lifecycle
+
+SendPhotos.swift owns an atomic private queue. The sender persists a publication marker before either transport can make an upload eligible for Photos. Recovery starts with a receipt check for any ambiguous state. Device Hub segments allow large sends to resume without reopening Photos. Legacy receivers still use their previous transport. See [the transport contract](../specs/CONTRACTS.md#persistent-queue-and-segmented-delivery-in-mac-16).
+
+Health.swift renders snapshots from health.py. Diagnostics distinguish scanner freshness, Device Hub availability, receiver inventory and optional renewal. The exclusive outgoing lock coordinates cleanup with individual sends. Both take a shared installation lock. The renewal worker takes the exclusive installation lock for final checks and installation.

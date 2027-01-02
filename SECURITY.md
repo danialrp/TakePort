@@ -31,3 +31,7 @@ Xcode manages account access and Keychain holds the signing key. A persistent co
 Document the minimum supported operating systems and required dependencies. Omit the actual machine model, OS build, host name, private paths, device identifiers, local signing settings and exact device activity timestamps. Use synthetic data for screenshots and review both visible content and metadata.
 
 Run `python3 tools/check_public.py` from the repository root after staging changes. It reads the Git index, checks common private file names and text patterns, and compares tracked content with local device and signing identifiers when available. Findings report categories without printing matched values. Also review the staged diff, images, commit author email and release notes. The scanner cannot recognize every private detail.
+
+## Persistent transfers
+
+The outgoing queue and journal contain local source paths, job identities and device-related fingerprints. Exclude the entire state directory from publications and support attachments. Health diagnostics run locally. A cleanup command is scoped to one unpublished receiver job. Never remove original media or clear working claims to troubleshoot a transfer.

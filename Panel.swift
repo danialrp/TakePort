@@ -140,6 +140,7 @@ struct Preview:View {
     @State var filename="preview-"+UUID().uuidString+".json"
     @State var failed=""
     @State var busy=true
+    @State private var previewRate = TransferMeter()
     @State var began=Date()
     var buffer:CacheEntry? {cache?.entries[clip.id]}
     func play(_ url:URL) {
@@ -158,6 +159,8 @@ struct Preview:View {
     func update(){
         if !failed.isEmpty{return}
         guard let p=player else{
+            if let b = buffer, b.phase == "Buffering" { previewRate.sample(b.done) }
+            else { previewRate = TransferMeter() }
             if let url=cache?.url(clip) {play(url)}
             else if let rows:[Clip]=read("clips.json"), !rows.contains(where:{$0.id==clip.id}){
                 failed="This clip changed or was removed. Refresh the list."
@@ -192,6 +195,9 @@ struct Preview:View {
                             Text(b.label(clip.size)).fontWeight(.medium)
                             ProgressView(value:Double(b.done),total:Double(clip.size)).tint(.blue).frame(width:260)
                             Text(bytes(b.done)+" / "+bytes(clip.size)).font(.caption.monospacedDigit())
+                            if b.phase=="Buffering" {
+                                Text(previewRate.summary(total:clip.size)).font(.caption.monospacedDigit())
+                            }
                             if b.phase=="Low space" {Text("Free up space on your Mac. TakePort reserves 15 GiB.")}
                             if b.phase=="Offline" {Text("Waiting for your iPhone on Wi-Fi.")}
                             if b.phase=="Paused" {Text("Waiting for imports to finish.")}
@@ -266,6 +272,8 @@ struct Panel:View {
     @State var error=""
     @State var root=home.appendingPathComponent("Movies/iPhone")
     @State var tab=0
+    @StateObject private var health = Diagnostics()
+    @State private var download = TransferMeter()
     @StateObject private var outgoing = PhotoQueue(project:base)
     @State var filter="All apps"
     @State var preview:Clip?
@@ -283,7 +291,12 @@ struct Panel:View {
         let run:Run?=read("running.json")
         running=run.map{kill($0.pid,0)==0} ?? false
         last=read("last-check.json")
+        let previous = progress
         progress=running ? read("progress.json") : nil
+        if let p = progress {
+            if previous?.name != p.name || previous?.app != p.app { download = TransferMeter() }
+            download.sample(p.done)
+        }
         if let dest=try? String(contentsOf:file("destination.txt"),encoding:.utf8){root=URL(fileURLWithPath:dest)}
         if let rows:[Item]=read("history.json"){items=rows}
         if let rows:[Clip]=read("clips.json"){
@@ -390,7 +403,9 @@ struct Panel:View {
                     Text("by Danial Panah").foregroundStyle(.secondary)
                 }
                 Spacer()
-                if tab == 2 {
+                if tab == 3 {
+                    Label("Device health",systemImage:"waveform.path.ecg").fontWeight(.medium)
+                } else if tab == 2 {
                     VStack(alignment:.trailing,spacing:5){
                         Label("Mac to iPhone Photos",systemImage:"wifi").fontWeight(.medium)
                         Text(outgoing.active == nil ? "Wi-Fi only  ·  Connection checked on send" : "Wi-Fi only  ·  Transfer in progress")
@@ -408,7 +423,7 @@ struct Panel:View {
                     Button{refresh()} label:{Label("Refresh",systemImage:"arrow.clockwise")}.buttonStyle(.bordered).disabled(running)
                 }
             }
-            if tab != 2 {
+            if tab < 2 {
                 HStack{
                     Toggle("Auto-import new clips",isOn:Binding(get:{auto},set:{toggle($0)})).toggleStyle(.checkbox).tint(.blue).fontWeight(.semibold)
                     Divider().frame(height:16)
@@ -426,9 +441,10 @@ struct Panel:View {
             }
             if let p=progress {
                 HStack {
-                    Text(p.app+"  /  "+URL(fileURLWithPath:p.name).lastPathComponent)
+                    Text(p.app+"  /  "+URL(fileURLWithPath:p.name).lastPathComponent).lineLimit(1).truncationMode(.middle).frame(maxWidth:290)
                     ProgressView(value:Double(p.done),total:Double(p.total)).tint(.blue)
                     Text(bytes(p.done)+" / "+bytes(p.total))
+                    Text(download.summary(total:p.total)).font(.caption).foregroundStyle(.secondary)
                 }.monospacedDigit()
             }
             if !error.isEmpty {Text(error).foregroundStyle(.red)}
@@ -536,9 +552,10 @@ struct Panel:View {
                     Text("On iPhone  ·  "+String(available.count)).tag(0)
                     Text("History  ·  "+String(visible.count)).tag(1)
                     Text("Send to iPhone" + (outgoing.jobs.isEmpty ? "" : "  ·  " + String(outgoing.jobs.count))).tag(2)
-                }.labelsHidden().pickerStyle(.segmented).tint(.blue).frame(width:410)
+                    Text("Health").tag(3)
+                }.labelsHidden().pickerStyle(.segmented).tint(.blue).frame(width:490)
                 Spacer()
-                if tab != 2 {
+                if tab < 2 {
                     Picker("",selection:$filter){
                         Text("All apps").tag("All apps")
                         ForEach(apps,id:\.self){app in Text(app).tag(app)}
@@ -546,8 +563,11 @@ struct Panel:View {
                     TextField("Search clips",text:$query).textFieldStyle(.roundedBorder).frame(width:185)
                 }
             }
-            if tab == 2 {
+            if tab == 3 {
+                HealthDashboard(model:health,queue:outgoing)
+            } else if tab == 2 {
                 SendPhotos(queue:outgoing, gold:brandColor)
+                    .disabled(["renew","discard"].contains(health.busy))
             } else {
                 ScrollView {
                     LazyVStack(spacing:0){
@@ -567,7 +587,7 @@ struct Panel:View {
         VStack(spacing:16){
             header
             library
-            if tab != 2 {
+            if tab < 2 {
                 destinations
                 Divider()
                 HStack{

@@ -6,9 +6,9 @@ Run from the project root. Read [the baseline and measurements](../VALIDATION.md
 
 ```sh
 .venv/bin/python -m unittest -v
-.venv/bin/python -m coverage run --branch --source=importer,preview,delete_clip,prefetch,preview_store,send_photos,coredevice_send -m unittest -v
+.venv/bin/python -m coverage run --branch --source=importer,preview,delete_clip,prefetch,preview_store,send_photos,coredevice_send,health,tools.renew_receiver -m unittest -v
 .venv/bin/python -m coverage report -m
-swiftc -parse-as-library -warnings-as-errors -typecheck Panel.swift SendPhotos.swift -framework AVKit
+swiftc -parse-as-library -warnings-as-errors -typecheck Panel.swift SendPhotos.swift Health.swift -framework AVKit
 swiftc -parse-as-library -warnings-as-errors -typecheck ios/*.swift
 mkdir -p state/bench
 swiftc -warnings-as-errors -parse-as-library SendPhotos.swift tests/QueueHarness.swift -o state/bench/queue
@@ -16,7 +16,7 @@ state/bench/queue "$PWD/.venv/bin/python"
 zsh -n build.sh
 ```
 
-On a live installation, also run `.venv/bin/python tools/doctor.py`. The automated suite uses local fixtures and simulated devices. The native player benchmark and the live device checks are separate. Coverage includes only the seven named Python modules. It does not measure SwiftUI, the installer, the doctor or real device behavior.
+On a live installation, also run `.venv/bin/python tools/doctor.py`. The automated suite uses local fixtures and simulated devices. The native player benchmark and the live device checks are separate. Coverage includes the nine named Python modules. It does not measure SwiftUI, the installer, the doctor or real device behavior.
 
 | Test entry point | Regression risks |
 |---|---|
@@ -31,12 +31,14 @@ On a live installation, also run `.venv/bin/python tools/doctor.py`. The automat
 | tests/test_send_photos.py and tests/InboxHarness.swift | Paired transport, generated block sizes, file changes, staging, receipts, verification, corruption, permission errors and duplicate protection |
 | tests/test_coredevice.py | Device identity, wireless transport, receiver capability, incomplete payload, acknowledgement loss and read-only receipt checks |
 | tests/test_background_send.py | Mixed background queue, old receiver, wrong bundle, USB, launch failure, lost response, rejected save, unmarked work and read-only checks |
+| tests/test_dashboard.py and tests/HealthHarness.swift | Run the real Swift diagnostics launcher from outside the checkout with an isolated fixture |
+| tests/test_resume.py | Generated segment boundaries, interruption and restart, native assembly, duplicate prevention, cleanup, telemetry and offline diagnostics |
 | tests/test_renewal.py | Due-time boundary, installation identity, sender contention, interrupted signing, cache recovery and post-install confirmation |
 | tests/QueueHarness.swift | Multiple native file URL providers, skipped items, stable order, subprocess events, stop and restart |
 
 ## End-to-end simulation on Mac
 
-Run `.venv/bin/python -m unittest -v tests.test_send_photos tests.test_send_pipeline tests.test_coredevice tests.test_background_send`. The pipeline exercises native file URL providers, the actual Swift queue and helper process, the Python sender, the Swift inbox and return receipts. Tests substitute a temporary-directory AFC transport and a non-Photos sink. They cover explicit partial resume, a generated MOV over 160 MiB, Unicode filenames, file mutation, loss of a final acknowledgement and a subsequent status-only check. Do not treat these as device results.
+Run `.venv/bin/python -m unittest -v tests.test_send_photos tests.test_send_pipeline tests.test_coredevice tests.test_background_send tests.test_resume tests.test_dashboard`. The pipeline exercises native file URL providers, the actual Swift queue and helper process, the Python sender, the Swift inbox and return receipts. Tests substitute a temporary-directory AFC transport and a non-Photos sink. They cover explicit partial resume, a generated MOV over 160 MiB, Unicode filenames, file mutation, loss of a final acknowledgement and a subsequent status-only check. Do not treat these as device results.
 
 ## iPhone receiver checks
 
@@ -78,3 +80,7 @@ Use only an authorized test device and disposable media. Check the correct recei
 ## Personal Team renewal
 
 Run `.venv/bin/python -m unittest tests.test_renewal` for simulated renewal, profile selection, restore after interruption, busy sender exclusion and expiry boundaries. These tests never request a real provisioning update. An authorized device run requires a known signed baseline, a clean inbox, Wi-Fi and a reviewed source tree. Record the baseline expiry privately. Verify a later embedded expiry, install acknowledgement, post-install inventory, unchanged receipts and a second check that skips building. Test noninteractive access to the signing key separately. A one-time approval during a build does not establish future unattended access. Avoid changing the device clock, revoking certificates, or deleting the installed app.
+
+## Release 1.6
+
+Run the native queue harness for restored ordering, publication markers, corrupted snapshots and rate calculations. Use the Swift inbox fixture with a generated file, a complete segment and a truncated attempt. Verify that the resumed transfer skips the completed bytes, produces a single receipt and refuses cleanup after publication. Only use explicitly authorized generated media on a real phone. Confirm the receiver version, signature, baseline and stored receipt before reporting success.

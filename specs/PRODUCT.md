@@ -1,4 +1,4 @@
-# TakePort 1.5 product specification
+# TakePort 1.6 product specification
 
 **Owner and credit**  Danial Panah
 
@@ -8,7 +8,7 @@
 
 **iPhone to Mac**  Import video files from MoviePro and Final Cut Camera on iPhone into Finder folders on Mac. Users can then open the files in Final Cut Pro or another editor.
 
-**Mac to iPhone**  Send selected photos and videos from TakePort 1.5 to Photos through TakePort 1.3 for iOS. The development-signed receiver can process a queue while locked through Xcode Device Hub after initial permission and the first unlock after boot. See [installation](../ios/README.md) and [device validation](../VALIDATION.md).
+**Mac to iPhone**  Send selected photos and videos from TakePort 1.6 to Photos through TakePort 1.4 for iOS. The development-signed receiver can process a queue while locked through Xcode Device Hub after initial permission and the first unlock after boot. See [installation](../ios/README.md) and [device validation](../VALIDATION.md).
 
 **Future scope**  Additional apps and file types are candidates for future releases. [Contributions and forks](../CONTRIBUTING.md) are welcome. Document the transfer direction and supported formats for each release.
 
@@ -31,6 +31,16 @@
 | TP-13 | Write only to TakePort’s own inbox on the configured paired iPhone via Network or Device Hub localNetwork. Require add-only Photos authorization and either a supported Device Hub background wake or a fresh foreground heartbeat. Verify size and SHA-256 before PhotoKit. Show saved only on a matching successful receipt. Check an uncertain result without retransmission. | Sender, inbox and fixture tests. Physical JPEG, MP4 and HEIC saves in VALIDATION.md. |
 | TP-14 | One explicit Mac Send handles a mixed queue while the paired phone is locked, with no per-send iPhone action. Wake only after committing a complete upload. Check never republishes or wakes. | tests/test_background_send.py and four physical background receipts in VALIDATION.md |
 
+## Transfer reliability in 1.6
+
+| ID | Acceptance |
+|---|---|
+| TP-15 | Restore selection order and job identity after exit. Never auto-send on launch. Preserve unreadable state and refuse a mismatched configured device. |
+| TP-16 | Resume only unpublished jobs. Skip complete matching Device Hub segments on receiver build 5 or newer. Require full SHA-256 verification before one PhotoKit transaction. Preserve legacy transports. |
+| TP-17 | Show measured throughput and estimated remaining transfer time on imports, preview preparation and uploads when enough samples exist. Never count resumed bytes as new traffic. |
+| TP-18 | Report independent camera and Device Hub health, receiver availability and signing status. Offer manual diagnostics and confirmed early renewal. |
+| TP-19 | Group staging by ID, support explicit resume or confirmed discard, and protect committed, claimed and acknowledged jobs. Preserve source files. |
+
 ## Outgoing queue behavior
 
 | State | Required action |
@@ -39,9 +49,9 @@
 | Connecting, Sending or Verifying & saving | Keep the current row active. Stop After Current leaves the remaining files queued. |
 | Saved to Photos | Show success only for the matching job after PhotoKit confirms the transaction. |
 | Failed | Show the receiver rejection. The next queued item may proceed. |
-| Unconfirmed | Stop the batch. Offer a read-only Check and preserve the job ID for the current session. |
+| Unconfirmed | Stop the batch. Offer a read-only Check and preserve the job ID across launches. |
 
-The queue is temporary. Clearing rows or quitting does not cancel a published job on iPhone. An acknowledged save may still be visible in Photos even if its row is removed from the Mac.
+The private queue persists across launches. Clearing rows or quitting does not cancel a published job on iPhone. An acknowledged save may still be visible in Photos even if its row is removed from the Mac.
 
 ## Scope and tradeoffs
 

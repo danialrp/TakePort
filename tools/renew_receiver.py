@@ -175,7 +175,7 @@ async def inventory(phone, version):
 
 async def idle(phone):
     items = await phone.listing()
-    require(not any(name.endswith(('.part', '.payload', '.working', '.ready', '.commit'))
+    require(not any(name.endswith(('.part', '.payload', '.working', '.ready', '.commit', '.tpchunk', '.discard'))
                     for name in items), 'Transfer pending. Will retry.')
     if 'receiver.json' in items:
         beat = await phone.read_json('receiver.json', items)
@@ -271,6 +271,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     option = parser.add_mutually_exclusive_group()
     option.add_argument('--enable', type=Path, metavar='INSTALLED_APP')
+    option.add_argument('--renew-now', action='store_true', help='Perform one early renewal using the existing baseline')
     option.add_argument('--test-signing', action='store_true', help='Sign a local test build without installing')
     option.add_argument('--status', action='store_true')
     parser.add_argument('--now', action='store_true', help='Request an early renewal at setup')
@@ -309,6 +310,8 @@ def main():
                 state = dict(source=snapshot(), target=digest(serial + ':' + team[1]), install=installed,
                              version=version, expires=end, now=args.now, result='Configured')
             else:
+                if args.renew_now:
+                    state['now'] = True
                 state['result'] = asyncio.run(renew(state, phone, team[1]))
         except Exception as exc:
             if args.enable or args.test_signing:
@@ -321,6 +324,8 @@ def main():
             else:
                 state['result'] = 'Renewal incomplete. Check locally. ' + type(exc).__name__
             notify(state)
+        if args.renew_now:
+            state['now'] = False
         state['checked'] = int(time.time())
         save(state)
         show(state)

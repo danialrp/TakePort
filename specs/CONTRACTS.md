@@ -51,24 +51,32 @@ Partial data lives under the destination root at `.incoming/<id>.part`. The scan
 
 ## TakePort inbox v1
 
-The Mac passes one JSON object to send_photos.py over stdin. Fields are an uppercase UUID string id, absolute path, byte size, inode, modified time in Unix seconds and check boolean. Mac 1.5 adds background=true to request Device Hub discovery. Stdout is line-delimited JSON with phase, done and message. A check reads the result only. No source paths go into arguments or the iPhone manifest.
+The Mac passes one JSON object to send_photos.py over stdin. Fields are an uppercase UUID string id, absolute path, byte size, inode, modified time in Unix seconds and check boolean. Mac 1.5 adds background=true to request Device Hub discovery. Mac 1.6 adds durable=true for local publication protection and transport tracking. A read-only Check on a known Device Hub route uses the protected inbox directly, without requiring an app inventory or the original source file. Stdout is line-delimited JSON with phase, done and message. A check reads the result only. No source paths go into arguments or the iPhone manifest.
 
 Write only to /Documents/TakePortInbox in com.danial.takeport.receiver. The foreground AFC path uses VendDocuments. The paired device serial and Network must match at discovery, lockdown and AFC. The camera app allowlist is independent.
 
 - receiver.json contains version 1 and time in Unix seconds. Accept up to 12 seconds of clock skew. Only the active, authorized receiver writes the heartbeat.
 - A fresh UUID.part directory holds media.EXT and manifest.json with id, name (original basename), ext (lowercase), size and lowercase SHA-256 hex sha256. Publish with a directory rename to UUID.ready. The receiver claims UUID.working exactly once and ignores staging and previous claims.
 - UUID.json contains id and status, either saved or failed. The receiver emits saved only after PhotoKit succeeds. If publication or acknowledgement is ambiguous, stop and allow a read-only Check. An orphaned working directory requires manual review. A receipt is not proof of ongoing presence if someone later changes Photos.
-- The Mac queue is in memory only. No automatic retry, outbound history or deduplication across app launches. Explicit retry of the same queued UUID may resume an unpublished .part. Require a regular file, a matching local prefix against the AFC file hash, a stable source and an unambiguous stage. The receiver always verifies the complete SHA-256. Never append to a published job. Receipt files are small and persist in the iPhone sandbox. A crash, failed validation or insufficient space may leave staging data. Do not recursively remove unverified directories.
+- The Mac queue persists locally. Reopening never initiates a transfer. Explicit retry of the same queued UUID may resume an unpublished .part. Require a regular file, a matching local prefix against the AFC file hash, a stable source and an unambiguous stage. The receiver always verifies the complete SHA-256. Never append to a published job. Receipt files are small and persist in the iPhone sandbox. A crash, failed validation or insufficient space may leave staging data. Do not recursively remove unverified directories.
 
 ### Foreground Device Hub publication in receiver 1.1
 
-When the configured device has no usbmux entry, require an exact paired localNetwork match in CoreDevice before each app container operation. For new sends, receiver.json must also contain direct=true. Copy UUID.payload, recheck local file metadata and remote size, then publish the same manifest as UUID.commit. The receiver ignores isolated payloads, claims the job as UUID.working, verifies the media and returns the usual UUID.json receipt. Check is read-only on either path. Direct uploads do not support partial resume. Never overwrite a staged UUID or retry a possibly delivered commit automatically.
+When the configured device has no usbmux entry, require an exact paired localNetwork match in CoreDevice before each app container operation. For new sends, receiver.json must also contain direct=true. Copy UUID.payload, recheck local file metadata and remote size, then publish the same manifest as UUID.commit. The receiver ignores isolated payloads, claims the job as UUID.working, verifies the media and returns the usual UUID.json receipt. Check is read-only on either path. Legacy single-payload uploads do not support partial resume. Never overwrite a staged UUID or retry a possibly delivered commit automatically.
 
 ### Locked delivery in receiver 1.3
 
 Use Device Hub when the Mac requests background delivery and exactly one matching receiver with bundle build 4 or later is installed. Require the configured paired localNetwork device and reject any wired entry before each operation. Use the same UUID.payload and UUID.commit contract with delivery set to background-v1. This explicit flag replaces the heartbeat requirement on this path. Publish the commit after source and payload checks, then launch the receiver without activation with background content fetching enabled. No launch for a read-only Check. Never switch delivery paths after publication.
 
 The background consumer ignores unmarked commits and foreground ready directories. It uses the same working claim, validation and PhotoKit transaction. A boolean background in the receipt identifies which consumer ran. Only a matching saved receipt confirms success. An interrupted or ambiguous save remains unconfirmed. The foreground receiver can also consume a pending background commit when opened.
+
+### Persistent queue and segmented delivery in Mac 1.6
+
+The private atomic `state/send-queue.json` contains schema version 1, a destination fingerprint and ordered jobs with original paths, sizes, inode numbers, modification times and phases. Preserve IDs. A changed destination or corrupt snapshot blocks sending. Launch restores pre-publication work as paused. Under `state/outgoing/` a per-ID route keeps partials on their original service. A durable publication marker precedes the AFC rename or Device Hub commit. Interrupted publication or a missing response requires read-only Check. A dismissed row has no effect on the receiver.
+
+For Device Hub background delivery to receiver build 5 or newer, the Mac fingerprints the source. Each segment is named `UUID.SHA256.INDEX.ATTEMPT.tpchunk`. INDEX is a zero-based eight-digit decimal and ATTEMPT contains twelve lowercase hex characters. Segment size is 8 MiB below 128 MiB and 32 MiB otherwise. Skip only regular complete segments matching the UUID, source digest, index and expected size. A short attempt is ignored. The manifest adds `block` in bytes to the earlier commit contract. The receiver checks coverage, claims once, assembles in index order, verifies the full digest and size and returns the existing receipt format.
+
+Cleanup is separate from sending. Diagnostics are read-only. After confirmation, serialize cleanup with sending and renewal, recheck the inbox and publish `UUID.discard` containing the same id and action `discard-staging`. The receiver rejects committed, ready, working or acknowledged IDs. Only recognized temporary items are eligible. No recursive deletion. The Mac confirms absence before dropping the paused row.
 
 ## Receiver renewal
 
@@ -81,8 +89,9 @@ The optional `tools/renew_receiver.py` worker owns private `state/renewal/`. Its
 | `--enable INSTALLED_APP` | Verify the signed device artifact against the configured destination and installed version. Pin a new baseline and load or start the login job. `--now` is valid only with setup. |
 | `--status` | Read recorded local results and show times in the Mac’s local time zone. No signing or installation. |
 | `--test-signing` | Build and verify a local copy against the configured device. Requires setup and no pending candidate. No installation or expiry change. |
+| `--renew-now` | Request one early check with the existing pinned baseline. |
 | No flags | Run one scheduled check. A due check can sign and install the receiver. |
 
 `source` identifies the private input snapshot. `target` binds the configured phone and team. `install` identifies the observed app location. `version` contains the receiver version and build. The worker compares these values to prevent unintended replacement. All fingerprints remain private. A status of `Current` means the recorded window has not opened. It conveys no live connectivity result.
 
-The worker defers when the receiver heartbeat is at most 15 seconds old or an inbox entry ends in `.part`, `.payload`, `.working`, `.ready` or `.commit`. A sender paused by installation can be retried after the lock is released. A published job with uncertain status still requires a read-only receipt check.
+The worker defers when the receiver heartbeat is at most 15 seconds old or an inbox entry ends in `.part`, `.payload`, `.working`, `.ready`, `.commit`, `.tpchunk` or `.discard`. A sender paused by installation can be retried after the lock is released. A published job with uncertain status still requires a read-only receipt check.

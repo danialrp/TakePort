@@ -11,11 +11,20 @@ Import camera clips into Finder or send photos and videos to iPhone Photos over 
 
 **Large camera imports.** TakePort resumes interrupted downloads, reuses verified previews and checks the completed copy against the original.
 
+## New in 1.6
+
+- **Keep your send queue.** Quit or restart the Mac and return to the same selection. A restored queue waits for your explicit action.
+- **Resume large uploads.** With receiver 1.4 and Device Hub, Pause stops at a segment boundary. Resume skips complete segments of the unchanged file. The receiver verifies the assembled video or photo before saving.
+- **Track transfers.** See estimated speed and remaining time as bytes arrive. A short transfer can finish before a second sample. Photos verification and saving are separate from upload time.
+- **Open Health.** Check camera access, paired Wi-Fi, Device Hub, receiver build, signing and renewal. Use **Run Diagnostics** to refresh. Review unfinished uploads in **Transfer recovery**. **Renew Now** requires an existing [renewal setup](docs/OPERATIONS.md#optional-receiver-renewal) and confirmation.
+
+Upgrade the [receiver](ios/README.md) to 1.4 for segmented transfers and recovery. Older receivers retain their earlier send behavior.
+
 ## Current support
 
 **iPhone → Mac** · Import camera recordings for Final Cut Pro or another editor.
 
-**Mac → iPhone** · Drop photos or videos into the Mac window, review the queue and send them one at a time to Photos. This direction requires [TakePort for iPhone](ios/README.md), a separate native iOS 17+ build with add-only Photos permission. With TakePort 1.5 on Mac, receiver 1.3 and Xcode Device Hub, the iPhone can stay locked after [one-time setup](ios/README.md#locked-delivery). See [device tests](VALIDATION.md).
+**Mac → iPhone** · Drop photos or videos into the Mac window, review the queue and send them one at a time to Photos. This direction requires [TakePort for iPhone](ios/README.md), a separate native iOS 17+ build with add-only Photos permission. With TakePort 1.6 on Mac, receiver 1.4 and Xcode Device Hub, the iPhone can stay locked after [one-time setup](ios/README.md#locked-delivery). See [device tests](VALIDATION.md).
 
 | iPhone apps | File types | Destination |
 |---|---|---|
@@ -170,7 +179,7 @@ The importer can reuse a complete preview after checking it against the phone. I
 
 | Symptom | Check |
 |---|---|
-| **Unconfirmed** after sending | Keep the queue open. Click **Check** to look for a receipt without uploading again. See [outgoing recovery](ios/README.md#recovery) before retrying. |
+| **Unconfirmed** after sending | Click **Check** in the restored queue to look for a receipt without uploading again. See [outgoing recovery](ios/README.md#recovery) before retrying. |
 | Renewal needs attention | Check the [renewal status and recovery steps](docs/OPERATIONS.md#optional-receiver-renewal). Keep the existing receiver installed. |
 | Locked delivery unavailable | Confirm the receiver is signed and current, the iPhone is paired in Xcode and Photos access is enabled. For foreground delivery, open TakePort on the iPhone. |
 | **Offline** in the camera library | Unlock the phone, verify Finder Wi-Fi visibility without the cable and run `.venv/bin/python tools/configure.py --check`. Only one Network device should be visible during setup. |
@@ -195,7 +204,7 @@ For an isolated test checkout, install the development requirements after step 2
 ```sh
 uv pip install --python .venv/bin/python -r requirements-dev.txt
 .venv/bin/python -m unittest -v
-swiftc -parse-as-library -warnings-as-errors -typecheck Panel.swift SendPhotos.swift -framework AVKit
+swiftc -parse-as-library -warnings-as-errors -typecheck Panel.swift SendPhotos.swift Health.swift -framework AVKit
 ```
 
 | Documentation | Contents |

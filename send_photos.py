@@ -151,6 +151,7 @@ async def transfer(service, job, emit, wait=180):
         if has_manifest and offset != job['size']:
             raise Refused('Incomplete staging metadata. Check TakePort on iPhone.')
     else:
+        remember_route(job, 'afc')
         await service.makedirs(stage)
     try:
         digest = await stream(service, job, path, target, emit, offset)
@@ -181,6 +182,19 @@ async def transfer(service, job, emit, wait=180):
         emit('unknown', message='Save not confirmed. Check iPhone before resending.')
 
 
+def remember_route(job, route):
+    if not job.get('durable') or job.get('check'):
+        return
+    path = imp.BASE / 'state' / 'outgoing' / (job['id'] + '.route')
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if not path.exists():
+        tmp = path.with_suffix('.route.tmp')
+        tmp.write_text(route)
+        tmp.replace(path)
+    elif path.read_text() != route:
+        raise Refused('Reconnect the original transfer service.')
+
+
 async def run(job, emit=report, extend=None):
     path, ext = validate(job)
     serial = json.loads((imp.BASE / 'device.json').read_text())['serial']
@@ -190,6 +204,13 @@ async def run(job, emit=report, extend=None):
     transports = {d.connection_type for d in devices if d.serial == serial}
     from coredevice_send import CoreDevice, Unavailable, send_wifi
     direct = CoreDevice(serial, RECEIVER, ROOT)
+    route = imp.BASE / 'state' / 'outgoing' / (job['id'] + '.route')
+    if (job.get('durable') and job.get('check') and route.is_file()
+            and route.read_text() == 'device'):
+        # A receipt read needs no inventory, wake, source file or upload.
+        if transports - {'Network'}:
+            raise Refused('Disconnect the iPhone cable to check over Wi-Fi.')
+        return await send_wifi(direct, job, path, ext, emit)
     background = False
     if job.get('background') is True:
         if transports - {'Network'}:
@@ -199,12 +220,22 @@ async def run(job, emit=report, extend=None):
         except (Unavailable, OSError, TimeoutError, KeyError, TypeError, ValueError):
             # No writes yet. Existing foreground sessions remain a safe fallback.
             pass
+    if job.get('durable') and not job.get('check'):
+        selected = 'device' if background or 'Network' not in transports else 'afc'
+        if route.exists():
+            previous = route.read_text()
+            if previous == 'afc' and 'Network' in transports:
+                background = False
+            elif previous != selected:
+                raise Refused('Reconnect the original wireless service or inspect Recovery in Health.')
     if background or 'Network' not in transports:
         if transports and not background:
             raise Refused('Unlock the paired iPhone and connect to the same Wi-Fi.')
         if extend:
             extend(1900)
         def direct_event(phase, done=0, message=''):
+            if phase == 'sending':
+                remember_route(job, 'device')
             emit(phase, done, message)
             if extend and phase == 'sending':
                 extend(1870)
@@ -220,6 +251,7 @@ async def run(job, emit=report, extend=None):
 
 
 def main():
+    durable = False
     checking = False
     published = False
     finished = False
@@ -229,6 +261,15 @@ def main():
         if finished:
             return
         finished = phase in ('saved', 'failed', 'unknown', 'blocked')
+        if durable and phase in ('sending','saving') and (journal / (job['id'] + '.pause')).exists():
+            raise Refused('Paused. Resume from the last completed block.')
+        if phase == 'saving' and durable:
+            # Commit fence must precede either publication operation, even if
+            # the GUI is killed before consuming the progress event.
+            with fence.open('xb') as stream:
+                stream.write(b'check only')
+                stream.flush()
+                os.fsync(stream.fileno())
         published |= phase == 'saving'
         report(phase, done, message)
 
@@ -244,8 +285,21 @@ def main():
     try:
         job = json.loads(sys.stdin.readline())
         checking = job.get('check', False)
+        durable = job.get('durable') is True
+        if durable:
+            validate(job)
+            journal = imp.BASE / 'state' / 'outgoing'
+            journal.mkdir(mode=0o700, parents=True, exist_ok=True)
+            fence = journal / (job['id'] + '.published')
+            if not checking and fence.exists():
+                event('unknown', message='Previously published. Check the receipt instead.')
+                return
         imp.STATE.mkdir(mode=0o700, exist_ok=True)
-        with (imp.STATE / 'receiver-install.lock').open('a') as lock:
+        with (imp.STATE / 'receiver-install.lock').open('a') as lock, (imp.STATE / 'outgoing.lock').open('a') as outgoing:
+            try:
+                fcntl.flock(outgoing, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise Refused('Another transfer is active. Try again shortly.')
             try:
                 fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
             except BlockingIOError:

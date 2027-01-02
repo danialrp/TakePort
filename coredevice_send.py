@@ -4,6 +4,8 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
+import secrets
 import stat
 import tempfile
 import time
@@ -17,6 +19,7 @@ class Unavailable(Exception):
 
 class CoreDevice:
     def __init__(self, serial, bundle, root):
+        self.receiver_build = 0
         self.serial = serial
         self.bundle = bundle
         self.root = root.lstrip('/')
@@ -50,11 +53,21 @@ class CoreDevice:
             raise Unavailable('The paired iPhone is not available over Wi-Fi.')
 
     async def supports_background(self):
-        await self.require_wifi()
-        data = await self.command('device', 'info', 'apps', '--device', self.serial,
-                                  '--bundle-id', self.bundle)
+        self.receiver_build = 0
+        for attempt in range(2):
+            await self.require_wifi()
+            try:
+                data = await self.command('device', 'info', 'apps', '--device', self.serial,
+                                          '--bundle-id', self.bundle)
+                break
+            except (Unavailable, TimeoutError):
+                # A sleeping phone may need time to reconnect. Retry only this
+                # scoped, read-only inventory and recheck Wi-Fi before the retry.
+                if attempt:
+                    raise
         apps = [a for a in data['apps'] if a.get('bundleIdentifier') == self.bundle]
-        return len(apps) == 1 and int(apps[0]['bundleVersion']) >= 4
+        self.receiver_build = int(apps[0]['bundleVersion']) if len(apps) == 1 else 0
+        return self.receiver_build >= 4
 
     async def wake(self):
         await self.require_wifi()
@@ -103,6 +116,65 @@ def fingerprint(path, job):
     return info, digest.hexdigest()
 
 
+# Device Hub supports whole-file writes. Each segment is a separate immutable
+# attempt so a short copy cannot overwrite an already finished checkpoint.
+SEGMENT = 32 * 1024**2
+CHUNK_NAME = re.compile(r'([A-F0-9-]{36})\.([a-f0-9]{64})\.([0-9]{8})\.[a-f0-9]{12}\.tpchunk')
+
+
+def regular(entry):
+    flags = entry.get('resources', {})
+    return flags.get('isDirectory') is False and flags.get('isSymbolicLink') is False
+
+
+def segment_map(listing, uid, digest, size, block):
+    result = {}
+    for name, info in listing.items():
+        match = CHUNK_NAME.fullmatch(name)
+        if not match or match[1] != uid:
+            continue
+        if match[2] != digest or not regular(info):
+            raise Unavailable('Different or invalid partial. Inspect it in Health before retrying.')
+        index = int(match[3])
+        required = min(block, size - index * block)
+        if required > 0 and int(info['metadata']['size']) == required:
+            result[index] = required
+    return result
+
+
+async def upload_segments(phone, job, path, before, digest, listing, emit, block):
+    uid, size = job['id'], job['size']
+    completed = segment_map(listing, uid, digest, size, block)
+    done = sum(completed.values())
+    emit('sending', done)
+    with tempfile.TemporaryDirectory() as tmp, os.fdopen(
+            os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), 'rb') as src:
+        if not os.path.samestat(before, os.fstat(src.fileno())):
+            raise Unavailable('Source changed before sending.')
+        segment = Path(tmp) / 'segment'
+        for index, start in enumerate(range(0, size, block)):
+            if index in completed:
+                continue
+            length = min(block, size - start)
+            src.seek(start)
+            with segment.open('wb') as out:
+                remaining = length
+                while remaining:
+                    data = src.read(min(2 * 1024**2, remaining))
+                    if not data:
+                        raise Unavailable('Source changed while sending.')
+                    out.write(data)
+                    remaining -= len(data)
+            name = f'{uid}.{digest}.{index:08d}.{secrets.token_hex(6)}.tpchunk'
+            await phone.write(segment, name, 1800)
+            done += length
+            emit('sending', done)
+    after = await phone.listing()
+    if (sum(segment_map(after, uid, digest, size, block).values()) != size or
+            any(uid + suffix in after for suffix in ('.discard','.json','.ready','.commit','.working','.payload','.part'))):
+        raise Unavailable('Incomplete or conflicting transfer. Check Health before retrying.')
+
+
 async def send_wifi(phone, job, path, ext, emit, wait=180, *, background=False):
     uid = job['id']
     reply, commit, payload = uid+'.json', uid+'.commit', uid+'.payload'
@@ -110,9 +182,11 @@ async def send_wifi(phone, job, path, ext, emit, wait=180, *, background=False):
     try:
         listing = await phone.listing()
         if not published:
-            if any(uid+suffix in listing for suffix in ('.working','.ready','.json','.commit','.part','.payload')):
+            if any(uid+suffix in listing for suffix in ('.working','.ready','.json','.commit')):
                 emit('unknown',message='Transfer already exists. Check iPhone before resending.')
                 return
+            if any(uid+s in listing for s in ('.part','.discard')):
+                raise Unavailable('Partial transfer found. Check Recovery in Health.')
             if not background:
                 if 'receiver.json' not in listing:
                     raise Unavailable('Open TakePort on iPhone or update to 1.3 for locked delivery.')
@@ -122,22 +196,35 @@ async def send_wifi(phone, job, path, ext, emit, wait=180, *, background=False):
                 if heartbeat.get('direct') is not True:
                     raise Unavailable('Update TakePort on iPhone to 1.3.')
             before, digest = await asyncio.to_thread(fingerprint, path, job)
-            emit('sending', 0)
-            await phone.write(path, payload, 1800)
+            segmented = background and getattr(phone, 'receiver_build', 0) >= 5
+            block = min(SEGMENT, 8 * 1024**2) if job['size'] < 128 * 1024**2 else SEGMENT
+            has_segments = any(n.startswith(uid + '.') and n.endswith('.tpchunk') for n in listing)
+            if has_segments and not segmented:
+                raise Unavailable('Reconnect Device Hub to resume this transfer.')
+            if payload in listing:
+                raise Unavailable('A partial copy exists. Review it in Health before sending again.')
+            if segmented:
+                await upload_segments(phone, job, path, before, digest, listing, emit, block)
+            else:
+                emit('sending', 0)
+                await phone.write(path, payload, 1800)
             now = path.lstat()
             if (before.st_ino, before.st_size, before.st_mtime_ns) != (now.st_ino, now.st_size, now.st_mtime_ns):
                 raise Unavailable('Source changed while sending. Check the original.')
-            listing = await phone.listing()
-            if int(listing[payload]['metadata']['size']) != job['size']:
-                raise Unavailable('Incomplete Wi-Fi transfer. Check iPhone storage.')
+            if not segmented:
+                listing = await phone.listing()
+                if int(listing[payload]['metadata']['size']) != job['size']:
+                    raise Unavailable('Incomplete Wi-Fi transfer. Check iPhone storage.')
             meta = dict(id=uid, name=path.name, size=job['size'], ext=ext, sha256=digest)
+            if segmented:
+                meta['block'] = block
             if background:
                 meta['delivery'] = 'background-v1'
             with tempfile.TemporaryDirectory() as tmp:
                 manifest = Path(tmp)/'manifest.json'
                 manifest.write_text(json.dumps(meta))
-                published = True
                 emit('saving', job['size'])
+                published = True
                 await phone.write(manifest, commit, 15)
             if background:
                 try:
@@ -160,6 +247,9 @@ async def send_wifi(phone, job, path, ext, emit, wait=180, *, background=False):
                     emit('failed',message='iPhone rejected the file. Check Photos access, format and free space.')
                     return
     except Exception as exc:
+        if not published and job.get('durable') and (imp.BASE/'state/outgoing'/(uid+'.pause')).is_file():
+            emit('blocked', message='Paused. Resume from the last complete segment.')
+            return
         if not published:
             emit('blocked',message=str(exc) if isinstance(exc,Unavailable) else 'Check iPhone Wi-Fi and TakePort.')
             return

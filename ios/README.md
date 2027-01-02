@@ -1,6 +1,6 @@
 # Send from Mac to iPhone Photos
 
-TakePort 1.3 for iPhone is the native receiver for TakePort 1.5 on Mac. It runs on iOS 17 or later. The Mac app still works on its own for imports. No other transfer app, cloud drive or network server is needed.
+TakePort 1.4 for iPhone is the native receiver for TakePort 1.6 on Mac. It runs on iOS 17 or later. The Mac app still works on its own for imports. No other transfer app, cloud drive or network server is needed.
 
 ## Install on iPhone
 
@@ -12,14 +12,15 @@ TakePort 1.3 for iPhone is the native receiver for TakePort 1.5 on Mac. It runs 
 
 1. Open TakePort on iPhone once and allow it to **add** to Photos. Existing permission carries over on update. With Device Hub connected you can now lock your iPhone.
 2. On Mac, drop one or several Finder files anywhere on the main TakePort window. Alternatively, open **Send to iPhone → Choose Files…**. Review the queue and remove unwanted items with the × control.
-3. Click **Send to iPhone**. Files go one at a time. Files added during a send wait for the next click. **Stop After Current** leaves the rest queued. **Clear Queue** only clears rows on the Mac. Closing the window discards this temporary queue.
+3. Click **Send to iPhone**. Files go one at a time. Files added during a send wait for the next click. **Stop After Current** leaves the rest queued. **Pause** stops at a safe checkpoint before publication. **Clear Queue** clears queued, saved and failed rows on the Mac. Paused and unconfirmed rows survive. The queue is stored privately across launches.
 4. Wait for **Saved to Photos**. Check the iPhone Photos library. Originals and their embedded metadata are sent without transcoding. Photos can reject incompatible codecs, damaged media or files that do not fit. Supported extensions are JPG, JPEG, PNG, HEIC, HEIF, GIF, MOV, MP4 and M4V. Folders and symlinks are excluded. Live Photo pairs are separate files.
 
 ## Recovery
 
-- **Paused** indicates a pre-publication problem. Check Wi-Fi, Device Hub pairing, available storage and the device clocks. Keep the Mac queue open and click Send again when ready. The standard file sharing path can resume verified partials. The Xcode path copies one file at a time and requires a fresh queue item if an incomplete payload remains. Removing the row or quitting loses the association with that partial. If the Mac source changed, remove the row and add it again.
-- **Unconfirmed** means to check Photos first. Click **Check** on the Mac. If still unconfirmed, open TakePort on iPhone and check again. This only reads a receipt. An unacknowledged job can still complete when the receiver next opens. Never resend blindly.
-- A crash or disconnect can leave an incomplete staging folder or an interrupted Photos transaction. TakePort never retries an ambiguous save. Inspect Photos before manually clearing any orphan from TakePort's own File Sharing documents. Never change MoviePro or Final Cut Camera files to fix an outgoing transfer.
+- **Paused** means publication has not been confirmed or attempted. Use **Resume** for that row after checking Wi-Fi, permissions, storage and the original. Device Hub with receiver 1.4 uploads segments and reuses complete matching ones. Foreground AFC verifies its existing prefix. Earlier Device Hub receivers can require a new upload.
+- **Health → Transfer recovery** lists inbox staging by transfer. Only a matching local job can resume. For abandoned uploads choose **Discard** and confirm. This removes the incomplete staging copy, never the Mac original, camera recordings or a saved Photos asset. A pending save or working claim requires a receipt check. A changed source requires a new queue row.
+- **Unconfirmed** stops sending. Use **Check** to read the receipt, including after reopening TakePort. A missing acknowledgement can mean the photo was already saved. Check Photos before using **Review** to dismiss a still-unconfirmed row. Dismissing never cancels an in-flight save.
+- Assembly needs temporary space on the iPhone for both segments and the assembled file before Photos imports it. Long background jobs can be interrupted by iOS. Leave enough space and inspect unconfirmed jobs before retrying.
 - **Failed** indicates the iPhone rejected a job. Check Photos add permission in iOS Settings, file compatibility and available storage. The original remains on Mac.
 
 See [the transfer contract](../specs/CONTRACTS.md) and [test guide](../docs/TESTING.md). The iOS target requires a separate device build and physical validation.
