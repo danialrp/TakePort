@@ -207,7 +207,7 @@ private struct QueueFile: Codable {
 
     // Finder can finish loading the individual file URLs in any order.
     // Start all requests while the drop is live and restore their source order.
-    func accept(_ providers: [NSItemProvider]) -> Bool {
+    func accept(_ providers: [NSItemProvider], route: (([URL])->Void)? = nil) -> Bool {
         let type = UTType.fileURL.identifier
         let items = providers.filter { $0.hasItemConformingToTypeIdentifier(type) }
         guard !items.isEmpty else { return false }
@@ -225,6 +225,7 @@ private struct QueueFile: Codable {
         }
         group.notify(queue: .main) {
             let files = urls.compactMap { $0 }
+            if let route {route(files); return}
             self.add(files)
             self.skipped += items.count - files.count
         }
@@ -352,14 +353,14 @@ struct SendPhotos: View {
             }.padding(18).background(Color.blue.opacity(0.045), in: RoundedRectangle(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(.secondary.opacity(0.55), style: StrokeStyle(lineWidth: 1, dash: [5,4])))
             HStack {
-                Label("Send to Photos over Wi-Fi, even when iPhone is locked. Use receiver 1.4 for Resume.", systemImage: "iphone")
+                Label("Send to Photos over Wi-Fi, even when iPhone is locked. Use receiver 1.4 or later for Resume.", systemImage: "iphone")
                     .foregroundStyle(.secondary)
                 Spacer()
                 Button("Setup guide") { setup = true }
                     .sheet(isPresented: $setup) {
                         VStack(alignment: .leading, spacing: 16) {
                             Label("Set up TakePort on iPhone", systemImage: "iphone").font(.title2.bold())
-                            Text("1. Install TakePort 1.4 on the paired iPhone with Xcode. Open it once to allow adding to Photos.")
+                            Text("1. Install TakePort 2.0 on the paired iPhone with Xcode. Open it once to allow adding to Photos.")
                             Text("2. Connect both devices to the same Wi-Fi. Keep Xcode installed and the iPhone paired in Device Hub. Unlock once after a restart.")
                             Text("3. Drop files here and click Send to iPhone. Leave the iPhone locked. If Device Hub is unavailable, open TakePort on iPhone for foreground delivery.")
                             HStack {
@@ -455,21 +456,23 @@ struct SendPhotos: View {
 
 struct PhotoDrop: ViewModifier {
     @ObservedObject var outgoing: PhotoQueue
+    var route: (([URL])->Void)? = nil
+    var toFiles = false
     var showQueue: () -> Void
     @State private var targeting = false
     func body(content: Content) -> some View {
         content
         .contentShape(Rectangle())
         .onDrop(of: [UTType.fileURL.identifier], isTargeted: $targeting) { providers in
-            guard outgoing.accept(providers) else { return false }
-            showQueue()
+            guard outgoing.accept(providers,route:route) else { return false }
+            if route == nil {showQueue()}
             return true
         }
         .overlay {
             if targeting {
                 RoundedRectangle(cornerRadius:16).fill(.blue.opacity(0.08))
                     .overlay(RoundedRectangle(cornerRadius:16).strokeBorder(.blue,lineWidth:3))
-                    .overlay(Label("Add to iPhone queue",systemImage:"plus.circle.fill").font(.title2.bold())
+                    .overlay(Label(toFiles ? "Add to Files queue" : "Add to iPhone queue",systemImage:"plus.circle.fill").font(.title2.bold())
                         .padding(24).background(.regularMaterial,in:RoundedRectangle(cornerRadius:14)))
                     .padding(6).allowsHitTesting(false)
             }

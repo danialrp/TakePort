@@ -1,17 +1,25 @@
-# Send from Mac to iPhone Photos
+# TakePort for iPhone
 
-TakePort 1.4 for iPhone is the native receiver for TakePort 1.6 through 1.8 on Mac. It runs on iOS 17 or later. The Mac app still works on its own for imports. No other transfer app, cloud drive or network server is needed.
+TakePort 2.0 for iPhone supports Shared files with Mac 2.0 and the Photos protocol used by Mac 1.6 through 2.0. It runs on iOS 17 or later. The Mac app still works on its own for imports. No other transfer app, cloud drive or network server is needed.
 
 ## Install on iPhone
 
 1. Complete the [Mac setup](../README.md#install) and confirm the paired iPhone is visible over Wi-Fi. Install full [Xcode](https://apps.apple.com/app/xcode/id497799835) with iOS platform support. Command Line Tools alone cannot build the phone app.
-2. Open [TakePort.xcodeproj](TakePort.xcodeproj) in Xcode. In Xcode Settings, add your Apple Account. Set your team in the ignored file `ios/Signing.local.xcconfig` with `DEVELOPMENT_TEAM = YOUR_TEAM_ID`. Confirm it under Signing & Capabilities in the TakePort target. Keep automatic signing and the identifier `com.danial.takeport.receiver`. If your team requires a different identifier, update both the Xcode target and the RECEIVER constant in send_photos.py to match.
+2. Open [TakePort.xcodeproj](TakePort.xcodeproj) in Xcode. In Xcode Settings, add your Apple Account. Set your team in the ignored file `ios/Signing.local.xcconfig` with `DEVELOPMENT_TEAM = YOUR_TEAM_ID`. Confirm it under Signing & Capabilities in the TakePort and TakePortShare targets. The extension adds a second development provisioning profile with the host identifier followed by .share. Keep automatic signing and the identifier `com.danial.takeport.receiver`. If your team requires a different identifier, update both the Xcode target and the RECEIVER constant in send_photos.py to match.
 3. Select your iPhone as the run destination. Follow [Apple’s device setup instructions](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices) for pairing, signing and Developer Mode. Initial setup may require a cable. Click Run. The Mac sender requires Wi-Fi. Disconnect the cable before sending.
+
+## Shared files
+
+Open TakePort once. In the **Files** tab tap **Add Files…** to copy documents from a provider. You can also use the system share sheet. Choose **More → TakePort** if the extension is hidden, then **Save to Shared**. On the first save select the **Shared** directory inside **On My iPhone → TakePort**. A local bookmark allows reuse until access expires. The extension copies each available attachment and reports how many succeeded. Providers that only offer text or links may require exporting a document first.
+
+Use **Refresh** in the Mac Files tab to select and queue downloads. In the opposite direction the Mac requests a background launch for final verification. If the Mac is waiting for confirmation, open TakePort on iPhone and choose **Resume** on Mac. Refresh the Files tab on iPhone to see new items. Files stay local until you explicitly transfer them. Moving or removing a file on one side leaves the other copy alone. Leave the separate TakePortInbox folder alone during Photos transfers.
+
+If using automatic renewal, repeat [setup](../docs/OPERATIONS.md#optional-receiver-renewal) with the signed 2.0 app after upgrading.
 
 ## Send
 
 1. Open TakePort on iPhone once and allow it to **add** to Photos. Existing permission carries over on update. With Device Hub connected you can now lock your iPhone.
-2. On Mac, drop one or several Finder files anywhere on the main TakePort window. Alternatively, open **Send to iPhone → Choose Files…**. Review the queue and remove unwanted items with the × control.
+2. On Mac, drop one or several supported media files on the Send to iPhone tab. Alternatively, open **Send to iPhone → Choose Files…**. Review the queue and remove unwanted items with the × control.
 3. Click **Send to iPhone**. Files go one at a time. Files added during a send wait for the next click. **Stop After Current** leaves the rest queued. **Pause** stops at a safe checkpoint before publication. **Clear Queue** clears queued, saved and failed rows on the Mac. Paused and unconfirmed rows survive. The queue is stored privately across launches.
 4. Wait for **Saved to Photos**. Check the iPhone Photos library. Originals and their embedded metadata are sent without transcoding. Photos can reject incompatible codecs, damaged media or files that do not fit. Supported extensions are JPG, JPEG, PNG, HEIC, HEIF, GIF, MOV, MP4 and M4V. Folders and symlinks are excluded. Live Photo pairs are separate files.
 

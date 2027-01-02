@@ -67,6 +67,10 @@ def snapshot():
     # Never build a changing checkout on the timer. Pin reviewed inputs at setup.
     paths = subprocess.check_output(['/usr/bin/git', 'ls-files', '-z', 'ios'], cwd=BASE)
     files = [p for p in os.fsdecode(paths).split('\0') if p and not p.endswith('.md')]
+    # Allow a reviewed local upgrade before the release commit.
+    if 'TakePortShare' in (BASE/'ios/TakePort.xcodeproj/project.pbxproj').read_text():
+        files = sorted(set(files) | {'ios/SharedFiles.swift','ios/FilesView.swift',
+                                      'ios/Share/Info.plist','ios/Share/ShareController.swift'})
     with tempfile.TemporaryDirectory(dir=DATA) as tmp:
         root = Path(tmp) / 'source'
         for name in files + ['ios/Signing.local.xcconfig']:
@@ -88,10 +92,10 @@ def profile(path):
     return plistlib.loads(raw)
 
 
-def matches(p, team, serial):
+def matches(p, team, serial, bundle=RECEIVER):
     return (p.get('LocalProvision') is True and p.get('IsXcodeManaged') is True
             and p.get('TeamIdentifier') == [team] and p.get('ProvisionedDevices') == [serial]
-            and p.get('Entitlements', {}).get('application-identifier') == team + '.' + RECEIVER)
+            and p.get('Entitlements', {}).get('application-identifier') == team + '.' + bundle)
 
 
 def expiry(p):
@@ -105,7 +109,19 @@ def signed(app, team, serial):
     p = profile(app / 'embedded.mobileprovision')
     require(info['CFBundleIdentifier'] == RECEIVER and matches(p, team, serial),
             'Unexpected receiver, account or provisioning profile.')
-    return [info['CFBundleShortVersionString'], info['CFBundleVersion']], expiry(p)
+    end = expiry(p)
+    if int(info['CFBundleVersion']) >= 6:
+        plugin = app/'PlugIns/TakePortShare.appex'
+        subprocess.run(['/usr/bin/codesign','--verify','--strict',plugin],check=True,
+                       capture_output=True,timeout=30)
+        child = plistlib.loads((plugin/'Info.plist').read_bytes())
+        signing = profile(plugin/'embedded.mobileprovision')
+        require(child['CFBundleIdentifier'] == RECEIVER+'.share'
+                and child['CFBundleVersion'] == info['CFBundleVersion']
+                and child['CFBundleShortVersionString'] == info['CFBundleShortVersionString']
+                and matches(signing,team,serial,RECEIVER+'.share'), 'Check the Share extension signature.')
+        end = min(end,expiry(signing))
+    return [info['CFBundleShortVersionString'], info['CFBundleVersion']], end
 
 
 def restore():
@@ -134,7 +150,7 @@ def refresh_cache(team, serial, threshold):
                     p = profile(path)
                 except (subprocess.SubprocessError, plistlib.InvalidFileException):
                     continue
-                if matches(p, team, serial) and expiry(p) <= threshold:
+                if (matches(p, team, serial) or matches(p, team, serial, RECEIVER+'.share')) and expiry(p) <= threshold:
                     path.rename(held / path.name)
         yield
     finally:

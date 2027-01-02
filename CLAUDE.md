@@ -9,3 +9,5 @@ For Mac 1.6 or 1.7 and receiver 1.4 see [transfer recovery](AGENTS.md#transfer-r
 For the Mac 1.7 browser follow [the review handoff](AGENTS.md#visual-review-handoff). Include the three Review Swift sources in builds and use disposable fixtures for UI tests.
 
 For Mac 1.8 use the [file management handoff](AGENTS.md#file-management-handoff). Keep the main window and menu on the same queue. Validate cache and template behavior with isolated profiles.
+
+For 2.0 follow the [Shared files handoff](AGENTS.md#shared-files-handoff). Test both native queues and the receiver with its embedded Share extension. Keep Files and Photos publication separate.

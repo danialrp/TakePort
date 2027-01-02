@@ -94,7 +94,7 @@ Finish active work and quit the client. Unload the user job using step 3 above. 
 
 ### Upgrading the iPhone receiver
 
-The Mac build and iOS installation are separate. For resumable locked delivery use Mac 1.6 through 1.8 with receiver 1.4 (build 5). Earlier build 4 supports locked single-payload transfers. Before quitting the Mac client, resolve any **Unconfirmed** items with **Check**. Mac 1.6 saves queued rows locally. Finish the previous version’s in-memory queue before upgrading.
+The Mac build and iOS installation are separate. For resumable locked delivery use Mac 1.6 or newer with receiver 1.4 (build 5) or newer. Earlier build 4 supports locked single-payload transfers. Before quitting the Mac client, resolve any **Unconfirmed** items with **Check**. Mac 1.6 saves queued rows locally. Finish the previous version’s in-memory queue before upgrading.
 
 Follow the [iPhone setup](../ios/README.md#install-on-iphone) with the existing signing team and bundle identifier. Keep the private team setting in the ignored local configuration. For a manual upgrade, disable the renewal job first, install the new build, then run renewal setup again with its exact signed artifact. The worker keeps the version selected at setup. Verify add-only Photos access and wireless pairing in Device Hub. After a reboot unlock the phone once. Verify delivery with an approved test file and a matching save receipt. The local doctor checks the Mac installation and does not validate signing on the phone.
 
@@ -173,3 +173,12 @@ Build from the checkout root and upgrade the Mac client, scanner, preview worker
 - If a template is invalid, correct it in Settings. If the file itself cannot be read, quit the client, preserve the original privately and restore a valid snapshot. Do not discard requests.
 - A Duplicate badge refers to a matching prior Mac copy. Reused entries share the same destination. Use History to inspect it. A duplicate send refers to a past confirmed receipt, even if a user later removed that photo. Use Send Again only when another save is intended.
 - Pause Transfers is independent of Pause Buffering. Resume Transfers restores scanner eligibility. Outbound jobs wait for explicit action. Closing the window stops background preview preparation. Open the window again to restart it.
+
+## Shared files in 2.0
+
+Install both targets as one signed iPhone app and repeat the renewal setup with that build. The worker verifies both signatures, matching app versions, bundle identifiers and provisioning scopes. It schedules against the earlier expiration. Keep both targets and the extension plist in the private source snapshot. Run --test-signing after a local upgrade to validate the pinned build without reinstalling.
+
+- For an absent Shared directory, open TakePort on iPhone, then refresh on Mac. If the share sheet asks for access again, select On My iPhone → TakePort → Shared. Only the marked folder is accepted.
+- For a missing Finder service, verify NSRequiredContext declares FilePath and run the doctor. Open the rebuilt app once. Check System Settings → Keyboard → Keyboard Shortcuts → Services under files and folders.
+- When confirmation times out, leave the same file in place, open the receiver and use Resume. Check the destination before starting a new job. To avoid stranding a partial, finish interrupted jobs before removing a row, moving the destination or changing phones. Hidden files in Shared are transfer state. Avoid manual cleanup during active or uncertain work.
+- A queue tied to another phone stays protected. Restore the original configuration before resolving pending work. Do not copy queue files or receipts into support reports.

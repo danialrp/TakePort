@@ -20,6 +20,12 @@ If a deletion result is uncertain, refresh the list and inspect the original dev
 
 Sending shares the selected files and embedded metadata with the paired iPhone. TakePort uses its own File Sharing folder and requests add-only access to Photos. Pair only trusted development Macs. A paired Mac with Device Hub access can submit files while the phone is locked after initial Photos authorization. Revoke TakePort’s add permission in iOS Settings to stop Photos saves. Photos may sync imported assets according to the user's existing iCloud settings. Keep receipts and staging data private. Never point the sender at a camera app container or modify the Photos database.
 
+## Shared files
+
+The Files queue contains source paths, file metadata and a device fingerprint. Keep it private along with hidden partials, publication requests and receipts. A receipt can contain a filename and a content hash. Removing a queue entry leaves transferred and partially transferred files in place.
+
+The iPhone Share extension remembers access to the selected Shared folder in a local bookmark. Only select the folder inside TakePort. Any files placed there can be read by the paired Mac. Photos permission controls gallery saves independently. The Finder service queues your selection and waits for an explicit start.
+
 ## Optional receiver renewal
 
 The renewal agent runs reviewed code from your checkout at login and on a timer. Keep the checkout private and inspect changes to the Python entry points and their imports. Setup pins a separate copy of the reviewed iOS sources. The snapshot includes the private team setting. The signed build, cached profiles, installation fingerprints, timestamps and Xcode output under `state/renewal/` are private. Even a hashed device or installation identifier should stay local.

@@ -55,3 +55,4 @@ ios/Signing.local.xcconfig
 *.logarchive/
 device.*.json
 !device.example.json
+!ios/Share/Info.plist

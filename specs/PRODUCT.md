@@ -1,4 +1,4 @@
-# TakePort 1.8 product specification
+# TakePort 2.0 product specification
 
 **Owner and credit**  Danial Panah
 
@@ -8,7 +8,7 @@
 
 **iPhone to Mac**  Import video files from MoviePro and Final Cut Camera on iPhone into Finder folders on Mac. Users can then open the files in Final Cut Pro or another editor.
 
-**Mac to iPhone**  Send selected photos and videos from TakePort 1.8 to Photos through TakePort 1.4 for iOS. The development-signed receiver can process a queue while locked through Xcode Device Hub after initial permission and the first unlock after boot. See [installation](../ios/README.md) and [device validation](../VALIDATION.md).
+**Mac to iPhone**  Send selected photos and videos from TakePort 2.0 to Photos through TakePort 2.0 for iOS. The development-signed receiver can process a queue while locked through Xcode Device Hub after initial permission and the first unlock after boot. See [installation](../ios/README.md) and [device validation](../VALIDATION.md).
 
 **Future scope**  Additional apps and file types are candidates for future releases. [Contributions and forks](../CONTRIBUTING.md) are welcome. Document the transfer direction and supported formats for each release.
 
@@ -60,7 +60,16 @@
 | TP-27 | Offer validated destination templates, recording date, project, app, original stem and stable take numbers. Reject traversal and symlink children. Leave historical locations unchanged. |
 | TP-28 | Offer a native menu bar and quick panel with transfer controls, storage, queue, signing and connection state. Keep manual sending explicit, preserve unresolved jobs and fence published uploads. |
 
-## Outgoing queue behavior
+## Shared files in 2.0
+
+| ID | Acceptance |
+|---|---|
+| TP-29 | Send one or multiple regular files from Mac to Files. Preserve bytes, queue order and original files. Require explicit start and verify completion on the phone. |
+| TP-30 | List only immediate visible regular items in TakePort Shared, copy selected items to the current Mac destination under Shared, resume verified partials and prevent accidental replacement in both directions. |
+| TP-31 | Offer a native iOS share extension and multi-file picker. Require access to the marked Shared folder, retain an authorized bookmark and report partial results. |
+| TP-32 | Register Send via TakePort in Finder Services. Accept multiple local file URLs, show the Files queue and wait for Start Transfers. Keep supported media drops outside Files routed to Photos. |
+
+## Outgoing Photos queue behavior
 
 | State | Required action |
 |---|---|

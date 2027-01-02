@@ -6,13 +6,15 @@ Run from the project root. Read [the baseline and measurements](../VALIDATION.md
 
 ```sh
 .venv/bin/python -m unittest -v
-.venv/bin/python -m coverage run --branch --source=importer,preview,delete_clip,prefetch,preview_store,send_photos,coredevice_send,health,tools.renew_receiver,management -m unittest -v
+.venv/bin/python -m coverage run --branch --source=importer,preview,delete_clip,prefetch,preview_store,send_photos,coredevice_send,health,tools.renew_receiver,management,shared_files -m unittest -v
 .venv/bin/python -m coverage report -m
-swiftc -parse-as-library -warnings-as-errors -typecheck Panel.swift SendPhotos.swift Health.swift Review.swift ReviewMedia.swift ReviewBrowser.swift Management.swift -framework AVKit
+swiftc -parse-as-library -warnings-as-errors -typecheck Panel.swift SendPhotos.swift Health.swift Review.swift ReviewMedia.swift ReviewBrowser.swift Management.swift Files.swift -framework AVKit
 swiftc -parse-as-library -warnings-as-errors -typecheck ios/*.swift
 mkdir -p state/bench
 swiftc -warnings-as-errors -parse-as-library SendPhotos.swift tests/QueueHarness.swift -o state/bench/queue
 state/bench/queue "$PWD/.venv/bin/python"
+swiftc -warnings-as-errors -parse-as-library SendPhotos.swift Files.swift tests/FilesHarness.swift -o state/bench/files
+state/bench/files "$PWD/.venv/bin/python"
 zsh -n build.sh
 ```
 
@@ -102,3 +104,9 @@ For manual checks use a separate signed test bundle with a disposable project ro
 Run the routine suite, including tests.test_management, tests.test_prefetch, tests.test_service and tests.test_send_pipeline. Cover count and budget properties, protected eviction, clear, partial promotion, corruption, collision-safe templates, changed copies, advisory badge invalidation, renamed uploads and explicit override. Check the synthetic publication count as well as the visible queue phase.
 
 Use a separate profile to test preference persistence, cache clearing and transfer hold. Exercise the quick panel and menu content, open the file chooser and cancel it, then check the queue. Verify the signed app, status, two scans, optional storage telemetry and receiver access separately on a live installation. Never clear a live cache as a test.
+
+## Files acceptance in 2.0
+
+Run tests.test_files with the full suite. It compiles the iOS file logic into a temporary native harness and uses a simulated AFC filesystem. Exercise generated binary payloads, interrupted prefixes, a lost response, duplicate names, invalid markers, changed sources, Unicode, links, zero bytes and two-profile signing. FilesHarness uses an isolated pasteboard and process helper to verify multi-selection, deferred delivery, refresh, explicit start, persistence and device changes.
+
+For an authorized live check, use a unique synthetic file. Confirm Network only, verify the item in Shared, download it into a safe destination and compare bytes. Exercise Finder Services with several files without starting a transfer. In the iPhone share sheet, test Cancel, an unrelated folder, a valid first grant and subsequent reuse. Record these UI results separately from harness coverage. Recheck camera history, manual mode, Photos queue and receiver signing after deployment.

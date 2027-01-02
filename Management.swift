@@ -143,6 +143,7 @@ struct TakePortMenu: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var model: Management
     @ObservedObject var queue: PhotoQueue
+    @ObservedObject var files: FileQueue
     private func open(_ index:Int, choose:Bool = false) {
         dismiss()
         model.chooseFiles = choose
@@ -174,21 +175,25 @@ struct TakePortMenu: View {
                 line("iPhone",data.phone,"iphone")
                 line("Mac destination",data.mac,"internaldrive")
                 line("Preview cache",data.cache,"film.stack")
-                line("Queued files",String(data.queued + queue.pending.count),"tray.full")
+                line("Queued files",String(data.queued + queue.pending.count + files.pending.count),"tray.full")
                 line("Receiving",data.receiving == "Idle" ? "Idle" : (model.receiving == "Idle" ? data.receiving : model.receiving),"arrow.down")
                 line("Sending",active.map{$0.phase == "sending" ? queue.meter.summary(total:$0.size) : $0.status} ?? "Idle","arrow.up")
+                if let job=files.jobs.first(where:{$0.id==files.active}) {
+                    line(job.action == "send" ? "Files to iPhone" : "Files to Mac",files.meter.summary(total:job.size),"folder")
+                }
                 line("Receiver signing",data.signing,"checkmark.seal")
                 Divider()
                 HStack {
-                    Button("Send Files…"){open(2,choose:true)}.disabled(model.held).buttonStyle(.borderedProminent).tint(.blue)
+                    Button("Send to Photos…"){open(2,choose:true)}.disabled(model.held).buttonStyle(.borderedProminent).tint(.blue)
                     Button("Open TakePort"){open(0)}
                     Spacer()
                     Button {open(4)} label:{Image(systemName:"gearshape")}.help("Settings").accessibilityLabel("Settings")
                 }
+                Button("Shared Files…"){open(5)}
                 HStack {
-                    Button(model.held ? "Resume Transfers":"Pause Transfers"){model.toggleTransfers(queue)}
+                    Button(model.held ? "Resume Transfers":"Pause Transfers"){model.toggleTransfers(queue); if model.held {files.pause()}}
                     Spacer()
-                    Button("Quit"){NSApp.terminate(nil)}.disabled(queue.active != nil)
+                    Button("Quit"){NSApp.terminate(nil)}.disabled(queue.active != nil || files.active != nil)
                 }
                 if model.held { Text("Queued sends still require Send.").font(.caption).foregroundStyle(.secondary) }
                 if !model.error.isEmpty { Text(model.error).foregroundStyle(.red) }

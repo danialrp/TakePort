@@ -6,10 +6,28 @@ import UIKit
 
 @main
 struct TakePortReceiver: App {
+    @Environment(\.scenePhase) private var phase
     #if os(iOS)
     @UIApplicationDelegateAdaptor(TransferDelegate.self) var delegate
     #endif
-    var body: some Scene { WindowGroup { ReceiveView() } }
+    var body: some Scene {
+        WindowGroup {
+            #if os(iOS)
+            TabView {
+                ReceiveView().tabItem {Label("Photos",systemImage:"photo")}
+                FilesView().tabItem {Label("Files",systemImage:"folder")}
+            }.preferredColorScheme(.dark)
+            .task(id:phase) {
+                while phase == .active && !Task.isCancelled {
+                    _ = await Task.detached { SharedFiles.publishPending() }.value
+                    try? await Task.sleep(for:.seconds(2))
+                }
+            }
+            #else
+            ReceiveView()
+            #endif
+        }
+    }
 }
 
 struct ReceiveView: View {
@@ -116,6 +134,8 @@ struct ReceiveView: View {
     private var callbacks: [(UIBackgroundFetchResult) -> Void] = []
 
     func application(_ app: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        try? SharedFiles.prepare()
+
         start()
         return true
     }
@@ -135,6 +155,7 @@ struct ReceiveView: View {
                 try inbox.open()
                 repeat {
                     requested = false
+                    if await Task.detached(operation:{SharedFiles.publishPending()}).value {result = .newData}
                     if let message = try await inbox.consume(backgroundOnly: true, save: ReceiveView.addToPhotos) {
                         result = message.hasPrefix("Saved to Photos") ? .newData : .failed
                     }

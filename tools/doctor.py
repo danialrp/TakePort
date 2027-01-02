@@ -34,7 +34,7 @@ def project():
             'ffmpeg is unavailable for review frames')
     require((ROOT/'device.json').stat().st_mode & 0o077 == 0, 'device.json permissions too broad')
     require(STATE.stat().st_mode & 0o077 == 0, 'Private state directory permissions too broad')
-    for name in ('prefetch.py','preview_store.py','delete_clip.py','importer.py','send_photos.py','coredevice_send.py','Panel.swift','Management.swift','management.py','Review.swift','ReviewMedia.swift','ReviewBrowser.swift','SendPhotos.swift','Health.swift','health.py','ios/README.md','design/TakePort.png'):
+    for name in ('prefetch.py','preview_store.py','delete_clip.py','importer.py','send_photos.py','coredevice_send.py','Panel.swift','Files.swift','shared_files.py','Management.swift','management.py','Review.swift','ReviewMedia.swift','ReviewBrowser.swift','SendPhotos.swift','Health.swift','health.py','ios/README.md','design/TakePort.png'):
         require((ROOT / name).is_file(), 'Missing ' + name)
     return 'local environment, device config, permissions and helpers'
 
@@ -43,6 +43,10 @@ def application():
     info = plistlib.loads((APP/'Contents/Info.plist').read_bytes())
     require(info['TakePortProjectRoot'] == str(ROOT), 'Rebuild application from current root')
     require(info['CFBundleIdentifier'] == 'com.danial.takeport', 'Unexpected bundle ID')
+    require(any(entry.get('NSMessage') == 'sendViaTakePort'
+                and entry.get('NSRequiredContext', {}).get('NSTextContent') == 'FilePath'
+                and 'NSFilenamesPboardType' in entry.get('NSSendTypes', [])
+                for entry in info.get('NSServices', [])), 'Rebuild with the Finder file service')
     subprocess.run(['codesign','--verify','--strict',str(APP)],check=True,capture_output=True)
     resources = APP / 'Contents/Resources'
     require((resources/'TakePortMark.png').read_bytes() == (ROOT/'design/TakePort.png').read_bytes(), 'Header art differs')

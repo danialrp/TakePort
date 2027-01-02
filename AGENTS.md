@@ -31,6 +31,7 @@ On a fresh checkout, follow [the setup instructions](README.md#install) through 
 | Preview performance | prefetch.py, preview_store.py, tests/test_prefetch.py, tests/Playback.swift | Ordering, resume, verified local playback, free space, stalls, purge and boot isolation |
 | iPhone deletion | delete_clip.py, tests/test_delete.py, DeleteControl in Panel.swift | One exact target, current identity, lock, refusal, no retry and Mac copy preserved |
 | Send to iPhone | SendPhotos.swift, send_photos.py, coredevice_send.py, ios/ | Mixed queue order, exact receiver, locked delivery, read-only Check and duplicate protection |
+| Shared files and system menus | Files.swift, shared_files.py, ios/SharedFiles.swift, ios/FilesView.swift, ios/Share | Manual start, scoped access, resume, collision safety, Finder handoff and signed extension |
 | iPhone profile renewal | tools/renew_receiver.py, tests/test_renewal.py, docs/OPERATIONS.md | Private source snapshot, automatic signing, verified later expiry, same installation, sender lock and Wi-Fi only |
 | Deployment and troubleshooting | tools/configure.py, install_agent.py, build.sh, tools/doctor.py | Paths in live job and signed bundle, dependencies, history integrity, actual refresh |
 
@@ -40,7 +41,7 @@ Report the tests run, device versus simulated coverage and unresolved limitation
 
 ## Outgoing transfers in 1.6
 
-Start with SendPhotos.swift, send_photos.py, coredevice_send.py, ios/README.md and the inbox contract. The dedicated, manually triggered receiver inbox is the sole outbound write target. Keep it separate from camera imports and deletion. Do not add a server or send to another device. Preserve explicit user selection and never replay a published job. Verify drag handling and Swift queue ordering in addition to Python tests. Test the real inbox with the injected save callback on Mac. Do not infer an iPhone build, permission prompt or successful Photos commit from that test. Keep local signing teams and provisioning data out of Git.
+Start with SendPhotos.swift, send_photos.py, coredevice_send.py, ios/README.md and the inbox contract. Use the receiver inbox exclusively for Photos transfers. Send general files only to the separate marked Shared directory described in the [2.0 handoff](#shared-files-handoff). Keep it separate from camera imports and deletion. Do not add a server or send to another device. Preserve explicit user selection and never replay a published job. Verify drag handling and Swift queue ordering in addition to Python tests. Test the real inbox with the injected save callback on Mac. Do not infer an iPhone build, permission prompt or successful Photos commit from that test. Keep local signing teams and provisioning data out of Git.
 
 Keep import discovery independent from outgoing status. Exercise both wireless paths. The preferred Device Hub path requires the same configured device, no wired entry and paired localNetwork before each operation. Require receiver build 4 or later for a background-v1 manifest and launch only the configured TakePort receiver after publication. Legacy foreground paths still require a fresh heartbeat. Verify the signed receiver version with a scoped app inventory. Never use a launch acknowledgement as evidence of a Photos save. Never use Device Hub to browse other containers. Treat a lost commit acknowledgement as unconfirmed and use read-only Check.
 
@@ -63,3 +64,7 @@ For Mac 1.7 read [visual review](specs/CONTRACTS.md#visual-review), Review.swift
 ## File management handoff
 
 For Mac 1.8 start with [contracts](specs/CONTRACTS.md#file-management-in-18), Management.swift, management.py, preview_store.py, prefetch.py, importer.py and both send helpers. Follow [operations](docs/OPERATIONS.md#file-management-in-18) and the [test matrix](docs/TESTING.md#release-18). The active LaunchAgent executes the checkout. Pause only for idle deployment. Treat the settings, fingerprints, cache, storage snapshot and database as private. Preserve the user hold, original filenames by default and the explicit Send requirement. Never assume a duplicate badge authorizes deletion.
+
+## Shared files handoff
+
+For 2.0 read the [Files contract](specs/CONTRACTS.md#shared-files-in-20) and [test procedure](docs/TESTING.md#files-acceptance-in-20). Start with Files.swift, shared_files.py, ios/SharedFiles.swift, ios/FilesView.swift and ios/Share. Preserve the private queue, app identity, marker, explicit start, both signing profiles and retry receipt. AFC hard-link publication is unsupported on the tested phone. Keep exclusive publication in the iPhone app. Never use a replacing remote rename for the final filename. The hidden stage and a confirmed copy have different meanings. Avoid destructive cleanup. Report which system menus and device operations were exercised directly.

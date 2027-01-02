@@ -7,9 +7,24 @@
 
 [![macOS checks](https://github.com/danialrp/TakePort/actions/workflows/macos.yml/badge.svg)](https://github.com/danialrp/TakePort/actions/workflows/macos.yml)
 
-Import camera clips into Finder or send photos and videos to iPhone Photos over Wi-Fi. After [one-time setup](ios/README.md#install-on-iphone), select files on your Mac and click **Send to iPhone**. The iPhone can stay locked.
+Exchange files with your iPhone, import camera clips into Finder or send media to iPhone Photos over Wi-Fi. After [one-time setup](ios/README.md#install-on-iphone), select files on your Mac and click **Send to iPhone**. The iPhone can stay locked.
 
 **Large camera imports.** TakePort resumes interrupted downloads, reuses verified previews and checks the completed copy against the original.
+
+## New in 2.0 · Shared files
+
+Install TakePort 2.0 on both devices and open it once on iPhone. Use the same paired Wi-Fi connection as camera imports. Shared is an exchange folder. Each transfer copies selected files and leaves the originals in place.
+
+| Task | Steps |
+|---|---|
+| Mac to iPhone Files | Open **Files** on Mac. Drop one or more files, or click **Choose Files…**. Review the queue and click **Start Transfers**. Look in **Files → Browse → On My iPhone → TakePort → Shared**. |
+| Finder shortcut | Select files, right-click and choose **Send via TakePort** (sometimes under **Services**). This opens the Files queue for review. Click **Start Transfers** when ready. |
+| From another iPhone app | Share file attachments to **TakePort → Save to Shared**. The first time, select **On My iPhone → TakePort → Shared** when asked. You can also use **Files → Add Files…** inside TakePort or copy into Shared with Apple Files. |
+| iPhone to Mac | In the Mac **Files** tab, click **Refresh**, select items, click **Queue Downloads** and then **Start Transfers**. **Open in Finder** opens the Shared folder under your current Mac import destination once created. |
+
+PDFs, archives, audio, images, videos and other regular files keep their original bytes. Zip folders first. Hidden files, links and subfolders are excluded. Same-name conflicts get a numbered copy when the contents differ. **Pause** keeps partial data. **Resume** checks it before continuing. Removing a queue entry only clears its local record. Finish pending jobs before clearing them.
+
+Dropping only supported media outside **Files** opens the Photos queue. Dropping mixed file types or using the Finder service prepares a Files transfer. Sending an image to Shared leaves it in Files. To save it in the gallery, use **Send to iPhone** instead. [Setup and recovery](ios/README.md#shared-files)
 
 ## New in 1.8 · File management
 
@@ -49,17 +64,18 @@ Use the keyboard button for a reminder. F, X and ratings apply to the selection 
 - **Track transfers.** See estimated speed and remaining time as bytes arrive. A short transfer can finish before a second sample. Photos verification and saving are separate from upload time.
 - **Open Health.** Check camera access, paired Wi-Fi, Device Hub, receiver build, signing and renewal. Use **Run Diagnostics** to refresh. Review unfinished uploads in **Transfer recovery**. **Renew Now** requires an existing [renewal setup](docs/OPERATIONS.md#optional-receiver-renewal) and confirmation.
 
-Upgrade the [receiver](ios/README.md) to 1.4 for segmented transfers and recovery. Older receivers retain their earlier send behavior.
+Upgrade the [receiver](ios/README.md) to 1.4 or newer for segmented transfers and recovery. Older receivers retain their earlier send behavior.
 
 ## Current support
 
 **iPhone → Mac** · Import camera recordings for Final Cut Pro or another editor.
 
-**Mac → iPhone** · Drop photos or videos into the Mac window, review the queue and send them one at a time to Photos. This direction requires [TakePort for iPhone](ios/README.md), a separate native iOS 17+ build with add-only Photos permission. With TakePort 1.8 on Mac, receiver 1.4 and Xcode Device Hub, the iPhone can stay locked after [one-time setup](ios/README.md#locked-delivery). See [device tests](VALIDATION.md).
+**Mac → iPhone** · Drop photos or videos into the Mac window, review the queue and send them one at a time to Photos. This direction requires [TakePort for iPhone](ios/README.md), a separate native iOS 17+ build with add-only Photos permission. With TakePort 2.0 on both devices and Xcode Device Hub, the iPhone can stay locked after [one-time setup](ios/README.md#locked-delivery). See [device tests](VALIDATION.md).
 
 | iPhone apps | File types | Destination |
 |---|---|---|
 | MoviePro and Final Cut Camera | MOV, MP4, M4V, MXF | A Finder folder of your choice, organized by app |
+| TakePort 2.0 | Regular files in both directions | iPhone Shared or Mac Shared |
 | TakePort for iPhone | JPG, JPEG, PNG, GIF, HEIC, HEIF, MOV, MP4, M4V | iPhone Photos, subject to codec support |
 
 The goal is to make Wi-Fi file transfer easy across more iPhone apps and file types. **Forks and contributions are welcome.** [Suggest an app or format](https://github.com/danialrp/TakePort/issues/new) or [help add support](CONTRIBUTING.md).
@@ -80,7 +96,7 @@ The goal is to make Wi-Fi file transfer easy across more iPhone apps and file ty
 
 ## Before you install
 
-- **Scope** · TakePort reads the shared Documents directories exposed by the two supported camera apps. This version expects **both apps** to be installed and accessible. If either scan fails, the combined list stays at the last good snapshot. TakePort cannot browse the entire Files app, Photos library, iCloud Drive or arbitrary private app containers.
+- **Camera imports** · TakePort reads the shared Documents directories exposed by the two supported camera apps. This version expects **both apps** to be installed and accessible. If either scan fails, the combined list stays at the last good snapshot. TakePort cannot browse the entire Files app, Photos library, iCloud Drive or arbitrary private app containers.
 - **Wi-Fi only** · Camera operations use the configured phone’s Network transport. Sending prefers [Xcode Device Hub over Wi-Fi](ios/README.md#locked-delivery) for the same paired iPhone. Camera discovery may independently show Offline. Initial Finder pairing may require a cable. TakePort never falls back to USB.
 - **Temporary downloads** · Opening the window starts downloading full-size previews, newest first. Manual mode controls permanent imports. It does not turn off the preview cache. Allow space for the recordings plus a 15 GiB free-space reserve. Large libraries can use substantial disk space and Wi-Fi bandwidth.
 - **Permanent deletion** · A confirmed **Delete from iPhone** removes the original even when there is no saved Mac copy. TakePort has no undo. It never automatically deletes originals.
@@ -149,9 +165,9 @@ Click **Refresh**, wait for the first scan, then run `.venv/bin/python tools/doc
 
 > Keep the checkout and `.venv` in place. The app is signed locally and is not notarized. The generated ZIP contains a client configured for the build machine. Build locally on each Mac.
 
-### 5. Enable sending to Photos
+### 5. Enable Shared and Photos
 
-For Mac-to-iPhone transfers, [install the iPhone app](ios/README.md#install-on-iphone) with your own signing team and grant permission to add photos once. Pair the device in Xcode and disconnect the cable. Unlock the phone once after each reboot. You can skip this step if you only import clips.
+For Shared or Photos transfers, [install the iPhone app](ios/README.md#install-on-iphone) with your own signing team. Only sending to the gallery needs add-only Photos permission. Pair the device in Xcode and disconnect the cable. Unlock the phone once after each reboot. You can skip this step if you only import clips.
 
 ### Keep the iPhone receiver signed (optional)
 
@@ -167,7 +183,7 @@ After setup, check the recorded expiry and the next renewal window from the proj
 
 | Goal | Action |
 |---|---|
-| Send to Photos | Allow add-only Photos access once on iPhone. On Mac, drop files onto any tab or use **Send to iPhone → Choose Files…**. Click **Send to iPhone** and wait for **Saved to Photos**. See [setup and recovery](ios/README.md). |
+| Send to Photos | Allow add-only Photos access once on iPhone. On Mac, drop supported media onto any tab except **Files** or use **Send to iPhone → Choose Files…**. Click **Send to iPhone** and wait for **Saved to Photos**. See [setup and recovery](ios/README.md). |
 | Find a take | In **On iPhone**, select the source app or type part of a filename in **Search clips**. Recording time determines the order. |
 | Review before importing | Click **Preview** to prioritize a clip. Playback starts muted once the complete file passes verification. Seek, unmute or go full screen using the native controls. Ready clips can play offline. |
 | Save one clip | Choose **Import** in the list or **Import to Mac** in the player. **Cancel** withdraws a queued manual request. A partial can remain for resumption. |
@@ -197,6 +213,10 @@ flowchart LR
     S -->|Manual or opted-in import| M[Finder folders]
     U -->|Confirmed single deletion| D[Deletion helper]
     D --> P
+    F[Finder service] --> Q[Files queue]
+    U --> Q
+    Q <-->|Paired Wi-Fi| H[TakePort Shared on iPhone]
+    E[iOS Share extension] --> H
     U -->|Manual send over Wi-Fi| I[TakePort iOS inbox]
     I -->|Verified file| A[Photos]
     A -->|Receipt via TakePort| U
@@ -235,13 +255,13 @@ For an isolated test checkout, install the development requirements after step 2
 ```sh
 uv pip install --python .venv/bin/python -r requirements-dev.txt
 .venv/bin/python -m unittest -v
-swiftc -parse-as-library -warnings-as-errors -typecheck Panel.swift SendPhotos.swift Health.swift Review.swift ReviewMedia.swift ReviewBrowser.swift Management.swift -framework AVKit
+swiftc -parse-as-library -warnings-as-errors -typecheck Panel.swift SendPhotos.swift Health.swift Review.swift ReviewMedia.swift ReviewBrowser.swift Management.swift Files.swift -framework AVKit
 ```
 
 | Documentation | Contents |
 |---|---|
 | [AGENTS.md](AGENTS.md) and [CLAUDE.md](CLAUDE.md) | Agent onboarding, code ownership, safe changes and handoff |
-| [iPhone receiver](ios/README.md) | Signing, Wi-Fi setup, locked delivery and recovery |
+| [iPhone receiver](ios/README.md) | Signing, Shared files, Share extension, locked Photos delivery and recovery |
 | [Product specification](specs/PRODUCT.md) · [Data contracts](specs/CONTRACTS.md) | Acceptance criteria, device identity, state and helper interfaces |
 | [Architecture](docs/ARCHITECTURE.md) | Transfer, verification, cache lifecycle and deletion boundaries |
 | [Operations](docs/OPERATIONS.md) | Installation, upgrade, relocation, rollback, stopping and uninstalling |

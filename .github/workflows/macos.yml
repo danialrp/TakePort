@@ -34,4 +34,6 @@ jobs:
         run: |
           swiftc -parse-as-library -warnings-as-errors SendPhotos.swift tests/QueueHarness.swift -o "$RUNNER_TEMP/queue"
           "$RUNNER_TEMP/queue" "$PWD/.venv/bin/python"
+          swiftc -parse-as-library -warnings-as-errors SendPhotos.swift Files.swift tests/FilesHarness.swift -o "$RUNNER_TEMP/files"
+          "$RUNNER_TEMP/files" "$PWD/.venv/bin/python"
           xcodebuild -project ios/TakePort.xcodeproj -scheme TakePort -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build

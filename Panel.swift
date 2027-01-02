@@ -378,6 +378,7 @@ struct Panel:View {
     @StateObject private var health = Diagnostics()
     @State private var download = TransferMeter()
     @ObservedObject var outgoing: PhotoQueue
+    @ObservedObject var files: FileQueue
     @ObservedObject var management: Management
     @State var filter="All apps"
     @State var preview:ReviewSession?
@@ -513,9 +514,11 @@ struct Panel:View {
                 Button {quickControls.toggle()} label:{
                     Image(systemName:"movieclapper").font(.title3)
                 }.buttonStyle(.plain).accessibilityLabel("Quick controls").help("Menu bar controls")
-                    .popover(isPresented:$quickControls){TakePortMenu(model:management,queue:outgoing)}
+                    .popover(isPresented:$quickControls){TakePortMenu(model:management,queue:outgoing,files:files)}
                 Spacer()
-                if tab == 3 {
+                if tab == 5 {
+                    Label("Wi-Fi file exchange",systemImage:"folder").fontWeight(.medium)
+                } else if tab == 3 {
                     Label("Device health",systemImage:"waveform.path.ecg").fontWeight(.medium)
                 } else if tab == 2 {
                     VStack(alignment:.trailing,spacing:5){
@@ -578,7 +581,7 @@ struct Panel:View {
             HStack{
                 Text("Save locations").font(.headline)
                 Spacer()
-                Button("Change folder…",action:choose).disabled(running || !queue.isEmpty)
+                Button("Change folder…",action:choose).disabled(running || !queue.isEmpty || !files.pending.isEmpty)
                 Button("Open in Finder"){ NSWorkspace.shared.open(root) }
             }
             ForEach(apps,id:\.self){app in
@@ -646,25 +649,28 @@ struct Panel:View {
                     Text("On iPhone  ·  "+String(available.count)).tag(0)
                     Text("History  ·  "+String(visible.count)).tag(1)
                     Text("Send to iPhone" + (outgoing.jobs.isEmpty ? "" : "  ·  " + String(outgoing.jobs.count))).tag(2)
+                    Text("Files").tag(5)
                     Text("Health").tag(3)
                     Image(systemName:"gearshape").accessibilityLabel("Settings").help("Settings").tag(4)
-                }.labelsHidden().pickerStyle(.segmented).tint(.blue).frame(width:525)
+                }.labelsHidden().pickerStyle(.segmented).tint(.blue).frame(width:555)
                 Spacer()
                 if tab < 2 {
                     Picker("",selection:$filter){
                         Text("All apps").tag("All apps")
                         ForEach(apps,id:\.self){app in Text(app).tag(app)}
-                    }.labelsHidden().frame(width:155)
-                    TextField("Search clips",text:$query).textFieldStyle(.roundedBorder).frame(width:185)
+                    }.labelsHidden().frame(width:138)
+                    TextField("Search clips",text:$query).textFieldStyle(.roundedBorder).frame(width:158)
                 }
             }
-            if tab == 4 {
+            if tab == 5 {
+                FileDesk(queue:files,root:root,busy:outgoing.active != nil || !health.busy.isEmpty || management.held)
+            } else if tab == 4 {
                 ManagementView(model:management,clips:clips,cache:cache)
             } else if tab == 3 {
-                HealthDashboard(model:health,queue:outgoing)
+                HealthDashboard(model:health,queue:outgoing).disabled(files.active != nil)
             } else if tab == 2 {
                 SendPhotos(queue:outgoing, gold:brandColor)
-                    .disabled(["renew","discard"].contains(health.busy) || management.held)
+                    .disabled(["renew","discard"].contains(health.busy) || management.held || files.active != nil)
             } else if tab == 0 {
                 ReviewBrowser(clips:available,saved:savedClips,cache:cache,online:online,
                     allowDelete:online && progress == nil,queued:queue,reviews:reviews,
@@ -702,7 +708,15 @@ struct Panel:View {
                 }.font(.caption).foregroundStyle(.secondary)
             }
         }.padding(22).frame(minWidth:940,minHeight:625)
-        .modifier(PhotoDrop(outgoing:outgoing) { tab=2 })
+        .modifier(PhotoDrop(outgoing:outgoing,route:{ urls in
+            if tab==5 || urls.contains(where:{ PhotoJob($0)==nil && FileJob.send($0,to:"") != nil }) {
+                files.add(urls)
+                tab=5
+            } else {
+                outgoing.add(urls)
+                tab=2
+            }
+        },toFiles:tab==5,showQueue:{}))
         .disabled(removing != nil)
         .sheet(item:$preview){session in
             ReviewDeck(session:session,selection:$selection,saved:savedClips,online:online,
@@ -754,17 +768,29 @@ struct Panel:View {
 }
 @main struct TakePortApp:App {
     @Environment(\.openWindow) private var openWindow
+    @NSApplicationDelegateAdaptor(FinderService.self) private var service
+    @StateObject private var files = FileQueue(project:base)
     @StateObject private var queue = PhotoQueue(project:base)
     @StateObject private var model = Management()
     var body:some Scene{
-        Window("TakePort",id:"main"){Panel(outgoing:queue,management:model)}.defaultSize(width:975,height:790)
+        Window("TakePort",id:"main"){
+            Panel(outgoing:queue,files:files,management:model)
+                .onAppear {
+                    service.receive = { [files,model,openWindow] urls in
+                        files.add(urls)
+                        model.route=5
+                        openWindow(id:"main")
+                        NSApp.activate(ignoringOtherApps:true)
+                    }
+                }
+        }.defaultSize(width:975,height:790)
         .commands {
             CommandGroup(after:.appSettings) {
                 Button("Settings…"){model.route=4;openWindow(id:"main");NSApp.activate(ignoringOtherApps:true)}.keyboardShortcut(",",modifiers:.command)
             }
         }
         MenuBarExtra("TakePort",systemImage:"movieclapper"){
-            TakePortMenu(model:model,queue:queue)
+            TakePortMenu(model:model,queue:queue,files:files)
         }.menuBarExtraStyle(.window)
     }
 }
