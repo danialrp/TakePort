@@ -41,3 +41,7 @@ Run `python3 tools/check_public.py` from the repository root after staging chang
 ## Persistent transfers
 
 The outgoing queue and journal contain local source paths, job identities and device-related fingerprints. Exclude the entire state directory from publications and support attachments. Health diagnostics run locally. A cleanup command is scoped to one unpublished receiver job. Never remove original media or clear working claims to troubleshoot a transfer.
+
+## Editing exports
+
+Review labels, trim ranges, automatic job state and exported projects are private. FCPXML can contain absolute file URLs, filenames, ratings and marker text. An exported folder may include original media and metadata. Keep it outside the checkout. Never attach personal XML, proxies or edits to a public report. The index check also flags FCPXML files, FCPXML bundles and camera video formats even if added by force.

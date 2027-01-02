@@ -11,3 +11,5 @@ For the Mac 1.7 browser follow [the review handoff](AGENTS.md#visual-review-hand
 For Mac 1.8 use the [file management handoff](AGENTS.md#file-management-handoff). Keep the main window and menu on the same queue. Validate cache and template behavior with isolated profiles.
 
 For 2.0 follow the [Shared files handoff](AGENTS.md#shared-files-handoff). Test both native queues and the receiver with its embedded Share extension. Keep Files and Photos publication separate.
+
+For Mac 2.1 use the [editing handoff](AGENTS.md#editing-handoff). Include EditDesk.swift in Mac builds. Exercise both cached and imported inputs with synthetic media and check the actual rendered files.

@@ -277,6 +277,11 @@ struct ReviewSession: Identifiable {
 }
 
 struct ReviewBrowser: View {
+    @EnvironmentObject private var editor:EditDesk
+    @EnvironmentObject private var management:Management
+    private struct Batch:Identifiable { let id=UUID(); let inputs:[EditInput] }
+    @State private var preparing:Batch?
+    let root:URL
     let clips: [Clip]
     let saved: [String:URL]
     let cache: CacheSnapshot?
@@ -350,6 +355,15 @@ struct ReviewBrowser: View {
                         Text("Batch import skips rejected, saved and queued clips. Favorites follow the current filters.").foregroundStyle(.secondary)
                     }.fixedSize(horizontal:false,vertical:true).frame(width:295).padding(18)
                 }
+            Button("Edit…") {
+                preparing=Batch(inputs:chosen.map {
+                    EditInput(id:$0.id,name:$0.name,ready:saved[$0.id] != nil || cache?.url($0) != nil)
+                })
+            }.disabled(chosen.isEmpty || editor.busy)
+             .help("Prepare selected clips for Final Cut Pro or create proxies")
+             .sheet(item:$preparing) { picked in
+                EditSetup(reviews:reviews,inputs:picked.inputs,root:root,title:management.options.project)
+             }
             Button { batch(favorites) } label: {Label("Import Favorites",systemImage:"heart")}
                 .disabled(favorites.isEmpty).help("Import all eligible favorites in this view (\(favorites.count))")
             Button(selected.isEmpty ? "Import Selected" : "Import Selected (\(selected.count))") { batch(selected) }

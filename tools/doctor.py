@@ -34,7 +34,7 @@ def project():
             'ffmpeg is unavailable for review frames')
     require((ROOT/'device.json').stat().st_mode & 0o077 == 0, 'device.json permissions too broad')
     require(STATE.stat().st_mode & 0o077 == 0, 'Private state directory permissions too broad')
-    for name in ('prefetch.py','preview_store.py','delete_clip.py','importer.py','send_photos.py','coredevice_send.py','Panel.swift','Files.swift','shared_files.py','Management.swift','management.py','Review.swift','ReviewMedia.swift','ReviewBrowser.swift','SendPhotos.swift','Health.swift','health.py','ios/README.md','design/TakePort.png'):
+    for name in ('prefetch.py','preview_store.py','delete_clip.py','importer.py','send_photos.py','coredevice_send.py','Panel.swift','EditDesk.swift','edit_export.py','Files.swift','shared_files.py','Management.swift','management.py','Review.swift','ReviewMedia.swift','ReviewBrowser.swift','SendPhotos.swift','Health.swift','health.py','ios/README.md','design/TakePort.png'):
         require((ROOT / name).is_file(), 'Missing ' + name)
     return 'local environment, device config, permissions and helpers'
 

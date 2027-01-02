@@ -9,7 +9,7 @@ PRIVATE = re.compile(
     r'(^|/)(state|dist|DerivedData|xcuserdata|\.venv)(/|$)|'
     r'(^|/)(device(?:\.[^/]+)?\.json|\.env(?:\.[^/]+)?)$|'
     r'\.(local\.xcconfig|mobileprovision|provisionprofile|p8|p12|pfx|pem|key|cer|'
-    r'log|ips|crash|sqlite|db|xcuserstate|xcresult|xcarchive|app|logarchive)(/|$)', re.I)
+    r'log|ips|crash|sqlite|db|xcuserstate|xcresult|xcarchive|app|logarchive|fcpxmld?|mov|mp4|m4v|mxf)(/|$)', re.I)
 PATTERNS = {
     'personal path': rb'/(?:Users|home)/[^/$\s]+/|/var/folders/\w+/',
     'device identifier': rb'\b[0-9a-f]{8}-[0-9a-f]{16}\b',

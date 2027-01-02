@@ -11,9 +11,23 @@ Exchange files with your iPhone, import camera clips into Finder or send media t
 
 **Large camera imports.** TakePort resumes interrupted downloads, reuses verified previews and checks the completed copy against the original.
 
+## New in 2.1 · Prepare for editing
+
+This Mac update works with the existing TakePort 2.0 iPhone app. Editing runs locally on a complete preview or a verified import. The phone original stays intact. A temporary preview still transfers the entire clip over Wi-Fi.
+
+1. In **On iPhone**, open **Preview** or **Play**. Position the playhead and click **Set In** or **Set Out**. The frame buttons step backward or forward. **Play Range** previews your selection. **Reset** clears only the trim.
+2. Press **M** to mark a moment. Click the pencil or a marker name to edit its label. Click its time to seek. Ratings, marker names and ranges survive relaunch.
+3. Choose **Import Trim** to save only the marked range as ProRes 422 with PCM audio when present. A trimmed master can be larger than compressed camera footage. **Import Full Clip**, the **I** shortcut and normal batch imports still preserve the full original.
+4. To prepare a project, select one or several ready clips, then click **Edit…**. Choose **Final Cut Pro**, name the project and confirm **Export Project**. The list shows the timeline order and the range for each clip. To use a previous import, choose **History → Details → Prepare for Editing…**.
+5. The result appears under **Edits** inside your Mac import destination. **Show in Finder** opens the folder. **Open in Final Cut Pro** passes TakePort.fcpxml to an installed copy of Final Cut Pro. You can also use **File → Import → XML** there. Keep the Media and Proxies folders in place. If you move them, relink the media.
+
+The export includes an event and a sequential project. Favorites and rejections become ratings. Stars become searchable keywords such as “TakePort 4 of 5”. Named markers are positioned relative to each exported range. Explicitly selected rejected clips are included in the project with their reject rating. Untrimmed files are copied byte for byte. Trimmed clips are rendered. Turn off **Include half-size ProRes Proxy media** to skip proxies, or choose **Proxies only** for full-length proxy files without XML.
+
+**Auto Proxy** is off by default. Turn it on to generate half-resolution ProRes Proxy files for new camera imports and for **Import Trim**. Leave the main window open for automatic processing. Previously imported clips stay untouched. **Cancel** stops the current export and **Retry Auto Proxy** resumes queued automatic work after a failure. Each completed export gets its own folder. See [editing recovery](docs/OPERATIONS.md#editing-in-21) and [validation limits](VALIDATION.md).
+
 ## New in 2.0 · Shared files
 
-Install TakePort 2.0 on both devices and open it once on iPhone. Use the same paired Wi-Fi connection as camera imports. Shared is an exchange folder. Each transfer copies selected files and leaves the originals in place.
+Install TakePort 2.0 or later on Mac. Install TakePort 2.0 on iPhone and open it once. Use the same paired Wi-Fi connection as camera imports. Shared is an exchange folder. Each transfer copies selected files and leaves the originals in place.
 
 | Task | Steps |
 |---|---|
@@ -70,12 +84,12 @@ Upgrade the [receiver](ios/README.md) to 1.4 or newer for segmented transfers an
 
 **iPhone → Mac** · Import camera recordings for Final Cut Pro or another editor.
 
-**Mac → iPhone** · Drop photos or videos into the Mac window, review the queue and send them one at a time to Photos. This direction requires [TakePort for iPhone](ios/README.md), a separate native iOS 17+ build with add-only Photos permission. With TakePort 2.0 on both devices and Xcode Device Hub, the iPhone can stay locked after [one-time setup](ios/README.md#locked-delivery). See [device tests](VALIDATION.md).
+**Mac → iPhone** · Drop photos or videos into the Mac window, review the queue and send them one at a time to Photos. This direction requires [TakePort for iPhone](ios/README.md), a separate native iOS 17+ build with add-only Photos permission. With TakePort 2.1 on Mac and 2.0 on iPhone and Xcode Device Hub, the iPhone can stay locked after [one-time setup](ios/README.md#locked-delivery). See [device tests](VALIDATION.md).
 
 | iPhone apps | File types | Destination |
 |---|---|---|
 | MoviePro and Final Cut Camera | MOV, MP4, M4V, MXF | A Finder folder of your choice, organized by app |
-| TakePort 2.0 | Regular files in both directions | iPhone Shared or Mac Shared |
+| TakePort 2.0 for iPhone | Regular files in both directions | iPhone Shared or Mac Shared |
 | TakePort for iPhone | JPG, JPEG, PNG, GIF, HEIC, HEIF, MOV, MP4, M4V | iPhone Photos, subject to codec support |
 
 The goal is to make Wi-Fi file transfer easy across more iPhone apps and file types. **Forks and contributions are welcome.** [Suggest an app or format](https://github.com/danialrp/TakePort/issues/new) or [help add support](CONTRIBUTING.md).
@@ -255,7 +269,7 @@ For an isolated test checkout, install the development requirements after step 2
 ```sh
 uv pip install --python .venv/bin/python -r requirements-dev.txt
 .venv/bin/python -m unittest -v
-swiftc -parse-as-library -warnings-as-errors -typecheck Panel.swift SendPhotos.swift Health.swift Review.swift ReviewMedia.swift ReviewBrowser.swift Management.swift Files.swift -framework AVKit
+swiftc -parse-as-library -warnings-as-errors -typecheck Panel.swift SendPhotos.swift Health.swift Review.swift ReviewMedia.swift ReviewBrowser.swift Management.swift Files.swift EditDesk.swift -framework AVKit
 ```
 
 | Documentation | Contents |

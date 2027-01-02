@@ -68,3 +68,7 @@ For Mac 1.8 start with [contracts](specs/CONTRACTS.md#file-management-in-18), Ma
 ## Shared files handoff
 
 For 2.0 read the [Files contract](specs/CONTRACTS.md#shared-files-in-20) and [test procedure](docs/TESTING.md#files-acceptance-in-20). Start with Files.swift, shared_files.py, ios/SharedFiles.swift, ios/FilesView.swift and ios/Share. Preserve the private queue, app identity, marker, explicit start, both signing profiles and retry receipt. AFC hard-link publication is unsupported on the tested phone. Keep exclusive publication in the iPhone app. Never use a replacing remote rename for the final filename. The hidden stage and a confirmed copy have different meanings. Avoid destructive cleanup. Report which system menus and device operations were exercised directly.
+
+## Editing handoff
+
+For Mac 2.1 start with [editing contracts](specs/CONTRACTS.md#editing-in-21), Review.swift, ReviewBrowser.swift, Panel.swift, EditDesk.swift and edit_export.py. Read [editing tests](docs/TESTING.md#editing-acceptance-in-21). Preserve the full-import shortcut, optional automatic processing, verified source checks and no-replace publication. Keep the receiver at 2.0 for this Mac-only update. Never run test exports on private media, commit generated XML or enable Auto Proxy on a live installation for testing. Separate validation against the Apple DTD from a real editor import.

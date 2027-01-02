@@ -1,6 +1,6 @@
 # TakePort for iPhone
 
-TakePort 2.0 for iPhone supports Shared files with Mac 2.0 and the Photos protocol used by Mac 1.6 through 2.0. It runs on iOS 17 or later. The Mac app still works on its own for imports. No other transfer app, cloud drive or network server is needed.
+TakePort 2.0 for iPhone supports Shared files with Mac 2.0 and 2.1 and the Photos protocol used by Mac 1.6 through 2.1. The Mac 2.1 editing tools require no receiver upgrade. It runs on iOS 17 or later. The Mac app still works on its own for imports. No other transfer app, cloud drive or network server is needed.
 
 ## Install on iPhone
 

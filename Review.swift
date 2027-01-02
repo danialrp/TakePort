@@ -8,7 +8,23 @@ struct ClipReview: Codable, Equatable {
     var stars = 0
     var markers: [Int] = [] // Milliseconds in the original clip.
 
+    // Optional keys preserve version 1 review files and existing marker IDs.
+    var inMS: Int?
+    var outMS: Int?
+    var labels: [String:String]?
+    var trimmed: Bool { inMS != nil || outMS != nil }
+    var rangeText: String {
+        guard trimmed else {return "Full clip"}
+        let start = reviewTime(Double(inMS ?? 0)/1000,precise:true)
+        return start+" – "+(outMS.map{reviewTime(Double($0)/1000,precise:true)} ?? "End")
+    }
+    func label(_ point:Int) -> String {labels?[String(point)] ?? ""}
     var valid: Bool {
+        (0..<86400000).contains(inMS ?? 0) && (outMS ?? 86400000) > (inMS ?? 0) &&
+        (outMS ?? 86400000) <= 86400000 &&
+        (labels ?? [:]).allSatisfy { key,value in
+            Int(key).map { markers.contains($0) } == true && value.utf8.count<=400
+        } &&
         !(favorite && rejected) && (0...5).contains(stars) &&
         markers.allSatisfy { $0 >= 0 } && markers == Array(Set(markers)).sorted()
     }
@@ -40,6 +56,7 @@ enum ReviewFilter: String, CaseIterable {
 
 enum ReviewAction: Equatable {
     case favorite, reject, rate(Int), mark(Double), remove(Int)
+    case name(Int,String), setIn(Int), setOut(Int), resetTrim
 }
 
 @MainActor final class ReviewStore: ObservableObject {
@@ -116,7 +133,24 @@ enum ReviewAction: Equatable {
             case .remove(let point):
                 guard ids.count == 1 else { return }
                 value.markers.removeAll { $0 == point }
+                value.labels?[String(point)]=nil
+                if value.labels?.isEmpty == true {value.labels=nil}
+            case .name(let point,let raw):
+                guard ids.count == 1, value.markers.contains(point) else {return}
+                let name=raw.trimmingCharacters(in:.whitespacesAndNewlines)
+                var labels=value.labels ?? [:]
+                labels[String(point)]=name.isEmpty ? nil : name
+                value.labels=labels.isEmpty ? nil : labels
+            case .setIn(let ms):
+                guard ids.count==1 else {return}
+                value.inMS=ms==0 ? nil : ms
+            case .setOut(let ms):
+                guard ids.count==1 else {return}
+                value.outMS=ms
+            case .resetTrim:
+                value.inMS=nil; value.outMS=nil
             }
+            guard value.valid else {return}
             updated[id] = value == ClipReview() ? nil : value
         }
         if updated != values { save(updated, grid: grid) }

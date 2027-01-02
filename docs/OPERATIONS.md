@@ -182,3 +182,12 @@ Install both targets as one signed iPhone app and repeat the renewal setup with 
 - For a missing Finder service, verify NSRequiredContext declares FilePath and run the doctor. Open the rebuilt app once. Check System Settings → Keyboard → Keyboard Shortcuts → Services under files and folders.
 - When confirmation times out, leave the same file in place, open the receiver and use Resume. Check the destination before starting a new job. To avoid stranding a partial, finish interrupted jobs before removing a row, moving the destination or changing phones. Hidden files in Shared are transfer state. Avoid manual cleanup during active or uncertain work.
 - A queue tied to another phone stays protected. Restore the original configuration before resolving pending work. Do not copy queue files or receipts into support reports.
+
+## Editing in 2.1
+
+Upgrade the Mac app with build.sh. Keep the 2.0 receiver, its signing snapshot and existing transfer state. Confirm ffmpeg and ffprobe are installed, including the prores_ks encoder. No additional network service is required. Final Cut Pro is optional for generating the XML.
+
+- For Preview required, let the temporary clip finish buffering. Under a small cache budget, import the desired originals first. If a clip changes during export, refresh and check the source. Never modify History to force a match.
+- For insufficient space, reduce the selection or skip proxies. ProRes may require considerably more storage than the originals. The worker leaves 15 GiB free and uses a separate staging folder under Edits. Quit only after export finishes or cancellation is acknowledged. A hard crash can leave an unpublished hidden directory. Inspect it privately before cleanup.
+- Automatic proxies require the main window and a new camera import after opt-in. Transfers on hold defer new automatic work. If an automatic job fails, fix the cause and choose Retry Auto Proxy. Use Edit… for previously imported clips. Completed exports survive preview cleanup.
+- For offline media after a move, relink original and proxy media in Final Cut Pro. An XML file references local paths. Share media and metadata only with intended collaborators. Verify the timeline, color and audio in the editor, especially with variable frame rates, HDR or unusual timecodes.

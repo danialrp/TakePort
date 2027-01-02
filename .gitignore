@@ -56,3 +56,7 @@ ios/Signing.local.xcconfig
 device.*.json
 !device.example.json
 !ios/Share/Info.plist
+
+# Local editing artifacts
+*.[Ff][Cc][Pp][Xx][Mm][Ll]
+*.[Ff][Cc][Pp][Xx][Mm][Ll][Dd]/

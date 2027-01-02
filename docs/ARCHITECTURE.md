@@ -96,3 +96,9 @@ The importer copies a snapshot of a partial preview only when no import checkpoi
 Panel routes drops to the existing Photos queue or a separate FileQueue. FinderService handles Send via TakePort on launch and while the window is open or closed. A pending callback buffers incoming file URLs until the main scene attaches. Both queues use the same transfer hold and compete for the outgoing worker lock.
 
 The Mac uses the paired receiver's Documents service over Wi-Fi. On iPhone the app creates a marked Shared directory, handles file imports and publishes verified uploads in the foreground or via a background fetch. The Share extension runs in its own sandbox and asks the user for that folder through a document picker. This works without an App Group entitlement. The Mac only lists the first directory level. A refresh is read-only. See the [transfer contract](../specs/CONTRACTS.md#shared-files-in-20).
+
+## Local editing
+
+ReviewStore persists decisions by clip version. TrimBar edits the current player range. EditSetup presents a fixed snapshot of the selection. EditDesk is shared across the main window, player and History. It starts one local worker and consumes newline JSON progress asynchronously. The scanner, Photos queue, Shared service and iPhone app have no editing responsibilities.
+
+The export worker reads History in SQLite read-only mode or checks the preview manifest. It verifies source identity and available space, creates a private working directory, renders or copies media, probes outputs and publishes the completed directory. FFmpeg reads only local media. ProRes outputs use 10-bit 4:2:2 with PCM audio. A proxy uses the rendered trim when applicable. Full project copies are digest-checked. See the [editing contract](../specs/CONTRACTS.md#editing-in-21).

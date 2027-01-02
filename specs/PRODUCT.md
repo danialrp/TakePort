@@ -1,4 +1,4 @@
-# TakePort 2.0 product specification
+# TakePort 2.1 product specification
 
 **Owner and credit**  Danial Panah
 
@@ -8,7 +8,7 @@
 
 **iPhone to Mac**  Import video files from MoviePro and Final Cut Camera on iPhone into Finder folders on Mac. Users can then open the files in Final Cut Pro or another editor.
 
-**Mac to iPhone**  Send selected photos and videos from TakePort 2.0 to Photos through TakePort 2.0 for iOS. The development-signed receiver can process a queue while locked through Xcode Device Hub after initial permission and the first unlock after boot. See [installation](../ios/README.md) and [device validation](../VALIDATION.md).
+**Mac to iPhone**  Send selected photos and videos from TakePort 2.1 to Photos through TakePort 2.0 for iOS. The development-signed receiver can process a queue while locked through Xcode Device Hub after initial permission and the first unlock after boot. See [installation](../ios/README.md) and [device validation](../VALIDATION.md).
 
 **Future scope**  Additional apps and file types are candidates for future releases. [Contributions and forks](../CONTRIBUTING.md) are welcome. Document the transfer direction and supported formats for each release.
 
@@ -68,6 +68,15 @@
 | TP-30 | List only immediate visible regular items in TakePort Shared, copy selected items to the current Mac destination under Shared, resume verified partials and prevent accidental replacement in both directions. |
 | TP-31 | Offer a native iOS share extension and multi-file picker. Require access to the marked Shared folder, retain an authorized bookmark and report partial results. |
 | TP-32 | Register Send via TakePort in Finder Services. Accept multiple local file URLs, show the Files queue and wait for Start Transfers. Keep supported media drops outside Files routed to Photos. |
+
+## Editing in 2.1
+
+| ID | Acceptance |
+|---|---|
+| TP-33 | Generate half-dimension ProRes Proxy media in batches and in project exports. Automatic creation for new camera imports is opt-in. Preserve audio channels and timecode when supported. |
+| TP-34 | Set and reset persistent In and Out points in the player, step frames, preview a range and export a separate ProRes 422 trim. Preserve the full camera source and normal full-clip import behavior. |
+| TP-35 | Name, seek to and remove millisecond markers without losing existing reviews. Translate in-range markers to the exported source clock. Preserve favorite, reject and star information. |
+| TP-36 | Export selected ready clips to an event and sequential Final Cut Pro project in FCPXML 1.10. Support existing History entries, optional proxies, progress, cancellation, unique destinations and explicit opening. |
 
 ## Outgoing Photos queue behavior
 

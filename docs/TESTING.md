@@ -6,9 +6,9 @@ Run from the project root. Read [the baseline and measurements](../VALIDATION.md
 
 ```sh
 .venv/bin/python -m unittest -v
-.venv/bin/python -m coverage run --branch --source=importer,preview,delete_clip,prefetch,preview_store,send_photos,coredevice_send,health,tools.renew_receiver,management,shared_files -m unittest -v
+.venv/bin/python -m coverage run --branch --source=importer,preview,delete_clip,prefetch,preview_store,send_photos,coredevice_send,health,tools.renew_receiver,management,shared_files,edit_export -m unittest -v
 .venv/bin/python -m coverage report -m
-swiftc -parse-as-library -warnings-as-errors -typecheck Panel.swift SendPhotos.swift Health.swift Review.swift ReviewMedia.swift ReviewBrowser.swift Management.swift Files.swift -framework AVKit
+swiftc -parse-as-library -warnings-as-errors -typecheck Panel.swift SendPhotos.swift Health.swift Review.swift ReviewMedia.swift ReviewBrowser.swift Management.swift Files.swift EditDesk.swift -framework AVKit
 swiftc -parse-as-library -warnings-as-errors -typecheck ios/*.swift
 mkdir -p state/bench
 swiftc -warnings-as-errors -parse-as-library SendPhotos.swift tests/QueueHarness.swift -o state/bench/queue
@@ -110,3 +110,9 @@ Use a separate profile to test preference persistence, cache clearing and transf
 Run tests.test_files with the full suite. It compiles the iOS file logic into a temporary native harness and uses a simulated AFC filesystem. Exercise generated binary payloads, interrupted prefixes, a lost response, duplicate names, invalid markers, changed sources, Unicode, links, zero bytes and two-profile signing. FilesHarness uses an isolated pasteboard and process helper to verify multi-selection, deferred delivery, refresh, explicit start, persistence and device changes.
 
 For an authorized live check, use a unique synthetic file. Confirm Network only, verify the item in Shared, download it into a safe destination and compare bytes. Exercise Finder Services with several files without starting a transfer. In the iPhone share sheet, test Cancel, an unrelated folder, a valid first grant and subsequent reuse. Record these UI results separately from harness coverage. Recheck camera history, manual mode, Photos queue and receiver signing after deployment.
+
+## Editing acceptance in 2.1
+
+Run .venv/bin/python -m unittest -v tests.test_edits. The suite compiles tests/EditHarness.swift with the native model and exercises the real worker with synthetic camera media. Cover legacy reviews, invalid ranges, labeled markers, frame-rate arithmetic, drop-frame timecode, rotated video, silent and audio tracks, mixed sequences, missing previews, changed imports, cancellation, space and exclusive publication.
+
+For an independent structure check use the [Apple FCPXML 1.10 DTD](https://developer.apple.com/documentation/professional-video-applications/document-type-definition) outside the repository. Run xmllint --noout --dtdvalid /path/to/FCPXML.dtd /path/to/TakePort.fcpxml. Verify that every original and proxy URL resolves and that the timeline has no gaps. Check marker positions, browser ratings and keywords. A DTD check cannot establish editor compatibility. Where available, import a synthetic project in Final Cut Pro, switch between proxy and original media, check sync and review metadata, and record the result separately.

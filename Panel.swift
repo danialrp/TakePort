@@ -171,6 +171,7 @@ struct Preview:View {
     let position, count: Int
     let step: (Int)->Void
     @Environment(\.dismiss) var dismiss
+    @EnvironmentObject private var editor:EditDesk
     var value: ClipReview { reviews[clip.id] }
     func apply(_ action: ReviewAction) { reviews.apply(action,to:[clip.id]) }
     func marker() {
@@ -217,6 +218,7 @@ struct Preview:View {
                                 Button(reviewTime(Double(point)/1000,precise:true)) {
                                     player?.seek(to:CMTime(value:Int64(point),timescale:1000),toleranceBefore:.zero,toleranceAfter:.zero)
                                 }.buttonStyle(.link).disabled(player == nil)
+                                MarkerName(point:point,label:value.label(point)){apply(.name(point,$0))}
                                 Button {apply(.remove(point))} label:{ Image(systemName:"xmark.circle") }
                                     .buttonStyle(.plain).help("Remove marker")
                             }.font(.caption.monospacedDigit()).padding(5).background(.quaternary,in:RoundedRectangle(cornerRadius:5))
@@ -305,15 +307,19 @@ struct Preview:View {
                     }.foregroundStyle(.white).colorScheme(.dark).padding(18).background(.black.opacity(0.76),in:RoundedRectangle(cornerRadius:12)).allowsHitTesting(false)
                 }
                 if !failed.isEmpty {Text(failed).foregroundStyle(.white).padding().background(.black.opacity(0.85))}
-            }.frame(width:690,height:400).clipShape(RoundedRectangle(cornerRadius:10))
+            }.frame(width:690,height:350).clipShape(RoundedRectangle(cornerRadius:10))
             reviewBar
+            TrimBar(player:player,value:value,apply:apply,export:{
+                editor.start(ids:[clip.id],mode:"trim",title:"Trim",proxies:editor.automatic)
+                dismiss()
+            },disabled:editor.busy || value.rejected || !reviews.message.isEmpty)
             HStack{
                 Text(clip.app+"   ·   "+bytes(clip.size)).foregroundStyle(.secondary)
                 Spacer()
                 if canDelete {
                     DeleteControl(clip:clip,compact:false){dismiss();onDelete()}
                 }
-                if local==nil && canImport {Button("Import to Mac"){onImport();dismiss()}.buttonStyle(ImportButton())}
+                if local==nil && canImport {Button(value.trimmed ? "Import Full Clip" : "Import to Mac"){onImport();dismiss()}.buttonStyle(ImportButton())}
             }
         }.frame(width:690).padding(20).onAppear{connect()}
         .background(ReviewKeys { key,_ in handle(key) }.frame(width:0,height:0))
@@ -330,6 +336,8 @@ struct Preview:View {
     }
 }
 struct Panel:View {
+    @EnvironmentObject private var editor:EditDesk
+    @State private var prepareHistory=false
     @State var items:[Item]=[]
     @State var clips:[Clip]=[]
     @State var last:Last?
@@ -407,7 +415,12 @@ struct Panel:View {
         }
         if progress == nil && management.receiving != "Idle" { management.receiving = "Idle" }
         if let dest=try? String(contentsOf:file("destination.txt"),encoding:.utf8){root=URL(fileURLWithPath:dest)}
-        if let rows:[Item]=read("history.json"){items=rows}
+        if let rows:[Item]=read("history.json"){
+            items=rows
+            if editor.automatic && !editor.busy && !management.held && progress==nil {
+                editor.next(rows.filter{$0.exists}.map{(id:$0.id,time:$0.time)})
+            }
+        }
         if let rows:[Clip]=read("clips.json"){
             clips=rows
             synced=(try? fm.attributesOfItem(atPath:file("clips.json").path))?[.modificationDate] as? Date
@@ -672,7 +685,7 @@ struct Panel:View {
                 SendPhotos(queue:outgoing, gold:brandColor)
                     .disabled(["renew","discard"].contains(health.busy) || management.held || files.active != nil)
             } else if tab == 0 {
-                ReviewBrowser(clips:available,saved:savedClips,cache:cache,online:online,
+                ReviewBrowser(root:root,clips:available,saved:savedClips,cache:cache,online:online,
                     allowDelete:online && progress == nil,queued:queue,reviews:reviews,
                     open:{preview=$0},request:request,delete:removeFromPhone,batch:batch,selection:$selection)
             } else {
@@ -696,6 +709,7 @@ struct Panel:View {
                     Button("Resume Transfers"){management.toggleTransfers(outgoing);if !running {refresh()}}
                 }
             }
+            EditStatus()
             library
             if tab < 2 {
                 destinations
@@ -703,6 +717,8 @@ struct Panel:View {
                 HStack{
                     Button { tab=2 } label: {Label("Drop photos or videos here to send to iPhone",systemImage:"square.and.arrow.up")}.buttonStyle(.plain)
                     Spacer()
+                    Toggle("Auto Proxy",isOn:Binding(get:{editor.automatic},set:editor.enable))
+                        .disabled(editor.busy).help("Create ProRes Proxy media in Edits for new camera imports and trims")
                     Text("Refreshes every 20 seconds   ·   "+String(queue.count)+" queued")
                     Button("View log"){ NSWorkspace.shared.open(file("import.log")) }
                 }.font(.caption).foregroundStyle(.secondary)
@@ -737,11 +753,16 @@ struct Panel:View {
                 HStack {
                     if item.exists {
                         Button("Show in Finder"){NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath:item.path)])}
+                        Button("Prepare for Editing…"){prepareHistory=true}.disabled(editor.busy)
                     }
                     Spacer()
                     Button("Done"){detail=nil}.keyboardShortcut(.defaultAction)
                 }
             }.frame(width:560,alignment:.leading).padding(24)
+            .sheet(isPresented:$prepareHistory,onDismiss:{if editor.busy {detail=nil}}) {
+                EditSetup(reviews:reviews,inputs:[EditInput(id:item.id,name:item.name,ready:item.exists)],
+                          root:root,title:management.options.project)
+            }
         }
         .environmentObject(management)
         .onChange(of:management.route,initial:true) { _, route in
@@ -769,12 +790,14 @@ struct Panel:View {
 @main struct TakePortApp:App {
     @Environment(\.openWindow) private var openWindow
     @NSApplicationDelegateAdaptor(FinderService.self) private var service
+    @StateObject private var editor = EditDesk(project:base)
     @StateObject private var files = FileQueue(project:base)
     @StateObject private var queue = PhotoQueue(project:base)
     @StateObject private var model = Management()
     var body:some Scene{
         Window("TakePort",id:"main"){
             Panel(outgoing:queue,files:files,management:model)
+                .environmentObject(editor)
                 .onAppear {
                     service.receive = { [files,model,openWindow] urls in
                         files.add(urls)
