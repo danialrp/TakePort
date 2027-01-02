@@ -74,3 +74,9 @@ Installed the signed iPhone receiver build 4 over paired localNetwork and confir
 The phone remained locked at every check during the batch. All four items returned distinct matching saved receipts with background=true. An independent read confirmed the receipts and no leftover staging files. The queue displayed four successful saves and zero pending. The test required no per-file action on iPhone. It covered a device with existing Photos permission after first unlock. Large locked transfers and expired signing profiles remain untested.
 
 All 129 automated tests passed. Branch-aware coverage was 93% over seven Python modules and 100% for send_photos.py and coredevice_send.py. The independent Swift queue harness passed. Background launch failures, duplicate checks, receipt loss and permission rejection were simulated.
+
+## Personal Team receiver renewal
+
+An early renewal exercised the installed login job over paired Wi-Fi. The initial signing attempt timed out waiting for Keychain. After authorization, a separate run completed without interaction. Xcode issued a distinct seven-day profile with a later expiration. Strict signature verification passed. The installer acknowledged the expected receiver, a fresh inventory confirmed the updated installation and existing receipt names were unchanged. An immediate repeat skipped the build. No media transfer was needed.
+
+A clean export passed all 144 automated tests, including 15 renewal cases. The Mac build, local signature verification, native send queue harness and unsigned iPhone build also passed without a device profile or signing configuration. The early trigger exercised the same worker used by the schedule. A full weekly cycle and recovery after an already expired installation remain untested.

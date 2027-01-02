@@ -69,3 +69,20 @@ When the configured device has no usbmux entry, require an exact paired localNet
 Use Device Hub when the Mac requests background delivery and exactly one matching receiver with bundle build 4 or later is installed. Require the configured paired localNetwork device and reject any wired entry before each operation. Use the same UUID.payload and UUID.commit contract with delivery set to background-v1. This explicit flag replaces the heartbeat requirement on this path. Publish the commit after source and payload checks, then launch the receiver without activation with background content fetching enabled. No launch for a read-only Check. Never switch delivery paths after publication.
 
 The background consumer ignores unmarked commits and foreground ready directories. It uses the same working claim, validation and PhotoKit transaction. A boolean background in the receipt identifies which consumer ran. Only a matching saved receipt confirms success. An interrupted or ambiguous save remains unconfirmed. The foreground receiver can also consume a pending background commit when opened.
+
+## Receiver renewal
+
+The optional `tools/renew_receiver.py` worker owns private `state/renewal/`. Its atomic status.json uses Unix seconds for checked, expires, candidate and renewed. A candidate expiry does not advance expires. The worker advances expires after a successful scoped install response and a matching post-install inventory. The sender CLI holds a shared flock on state/receiver-install.lock during each job. Renewal requires a nonblocking exclusive lock during final preflight, installation and verification. Renewal never publishes a media job, changes pairing, or requests a new device registration. Store the job, input snapshot, build products and provisioning data locally only.
+
+### Local state and command behavior
+
+| Entry | Contract |
+|---|---|
+| `--enable INSTALLED_APP` | Verify the signed device artifact against the configured destination and installed version. Pin a new baseline and load or start the login job. `--now` is valid only with setup. |
+| `--status` | Read recorded local results and show times in the Mac’s local time zone. No signing or installation. |
+| `--test-signing` | Build and verify a local copy against the configured device. Requires setup and no pending candidate. No installation or expiry change. |
+| No flags | Run one scheduled check. A due check can sign and install the receiver. |
+
+`source` identifies the private input snapshot. `target` binds the configured phone and team. `install` identifies the observed app location. `version` contains the receiver version and build. The worker compares these values to prevent unintended replacement. All fingerprints remain private. A status of `Current` means the recorded window has not opened. It conveys no live connectivity result.
+
+The worker defers when the receiver heartbeat is at most 15 seconds old or an inbox entry ends in `.part`, `.payload`, `.working`, `.ready` or `.commit`. A sender paused by installation can be retried after the lock is released. A published job with uncertain status still requires a read-only receipt check.

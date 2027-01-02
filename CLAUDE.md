@@ -1,3 +1,5 @@
 # TakePort
 
-Read [AGENTS.md](AGENTS.md) first. It is the shared project instruction file. Follow its links to the specifications, operating procedures and test matrix. A live checkout may power a running macOS LaunchAgent. Preserve the private state and check for active work before making changes.
+Read [AGENTS.md](AGENTS.md) first. It is the shared project instruction file. Follow its links to the specifications, operating procedures and test matrix. A live checkout may run both the camera scanner and the optional iPhone renewal agent. Preserve private state and check for active work before making changes.
+
+For signing work, follow the [renewal handoff](AGENTS.md#receiver-renewal-handoff). Start with isolated tests. Keep setup, live provisioning and Keychain actions separate from routine development. Review the [publication checklist](SECURITY.md#before-publishing) before committing.

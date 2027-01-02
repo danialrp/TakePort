@@ -29,6 +29,8 @@ See [the transfer contract](../specs/CONTRACTS.md) and [test guide](../docs/TEST
 
 Drop files and click **Send to iPhone** on the Mac. Each queued file gets a separate background wake and save receipt. You do not need to open the iPhone app for each send or press Receive. Keep full Xcode installed at /Applications/Xcode.app, pair the same device in Device Hub and keep its cable disconnected. Only a paired localNetwork destination with the configured identifier qualifies. The camera import status may still show Offline while outgoing transfers work. After restarting the iPhone, unlock it once. Device Hub must be able to reach it over Wi-Fi, with Developer Mode enabled. TakePort uses the development tooling installed with Xcode. It cannot guarantee background runtime if the system suspends the receiver during a long save. Opening the app enables foreground reception automatically if already authorized.
 
-An Xcode Personal Team profile expires. Rebuild and install with the same account before the profile expires.
+## Keeping the receiver signed
+
+A free [Personal Team provisioning profile](https://developer.apple.com/help/account/basics/about-your-developer-account/) lasts seven days. You can [enable automatic renewal on the Mac](../docs/OPERATIONS.md#optional-receiver-renewal) or rebuild and install manually with the same account. Automatic renewal requires full Xcode, access to its signing key, an active Mac login and a paired iPhone reachable over Wi-Fi during the renewal window. It follows [Apple’s Xcode profile refresh procedure](https://developer.apple.com/help/account/provisioning-profiles/edit-download-or-delete-profiles/). It cannot extend the lifetime Apple grants or bypass account prompts.
 
 Before committing, confirm that no development team, signing identity or provisioning profile appears in the shared Xcode project.

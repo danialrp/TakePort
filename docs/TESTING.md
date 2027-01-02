@@ -31,6 +31,7 @@ On a live installation, also run `.venv/bin/python tools/doctor.py`. The automat
 | tests/test_send_photos.py and tests/InboxHarness.swift | Paired transport, generated block sizes, file changes, staging, receipts, verification, corruption, permission errors and duplicate protection |
 | tests/test_coredevice.py | Device identity, wireless transport, receiver capability, incomplete payload, acknowledgement loss and read-only receipt checks |
 | tests/test_background_send.py | Mixed background queue, old receiver, wrong bundle, USB, launch failure, lost response, rejected save, unmarked work and read-only checks |
+| tests/test_renewal.py | Due-time boundary, installation identity, sender contention, interrupted signing, cache recovery and post-install confirmation |
 | tests/QueueHarness.swift | Multiple native file URL providers, skipped items, stable order, subprocess events, stop and restart |
 
 ## End-to-end simulation on Mac
@@ -73,3 +74,7 @@ The arguments after the URL are forward buffer duration, target seek time and se
 ## Physical locked delivery
 
 Use only an authorized test device and disposable media. Check the correct receiver build, prior add-only access, paired localNetwork path and absence of a cable. Record existing receipt names privately. With the phone locked and no foreground heartbeat, select a mix of photos and videos in the installed Mac app, then click Send once. Sample the passcode requirement during the queue. Verify a distinct matching saved receipt with background=true per item, no leftover staging files and a matching number of successful Mac rows. Distinguish PhotoKit completion from visual inspection of the Photos library. Do not repeat sends to recover a missing acknowledgement.
+
+## Personal Team renewal
+
+Run `.venv/bin/python -m unittest tests.test_renewal` for simulated renewal, profile selection, restore after interruption, busy sender exclusion and expiry boundaries. These tests never request a real provisioning update. An authorized device run requires a known signed baseline, a clean inbox, Wi-Fi and a reviewed source tree. Record the baseline expiry privately. Verify a later embedded expiry, install acknowledgement, post-install inventory, unchanged receipts and a second check that skips building. Test noninteractive access to the signing key separately. A one-time approval during a build does not establish future unattended access. Avoid changing the device clock, revoking certificates, or deleting the installed app.

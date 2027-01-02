@@ -58,6 +58,8 @@ plutil -lint dist/com.danial.iphone-import.plist
 
 ## Maintenance and relocation
 
+If receiver renewal is enabled, [disable its separate job](#optional-receiver-renewal) before relocating the checkout, changing the live worker or uninstalling. Preserve the signed receiver artifact and private state. After a move, review the new checkout and run renewal setup from its new path using the matching artifact.
+
 1. Record the current import mode, destination, pending work and preference. Finish active work and quit the idle UI. The background job is separate. Check for prefetch.py, delete_clip.py and importer.py processes before moving files.
 2. For scanner-only maintenance, create state/paused if absent and record ownership of the flag. Wait for any active process to stop. Pausing affects imports and scans. It does not stop a running player or authorize deleting anything. Remove only a pause flag you created. Refresh when ready.
 3. For moving the entire tree, unload the matching idle user job first with `launchctl bootout "gui/$(id -u)/com.danial.iphone-import"`. Verify the label and current path before unloading. Preserve private configuration, all state, hidden files and user destinations. Record checksums while the scanner is stopped. Preserve any existing pause flag.
@@ -94,11 +96,11 @@ Finish active work and quit the client. Unload the user job using step 3 above. 
 
 The Mac build and iOS installation are separate. For locked delivery, use Mac 1.5 with iOS receiver 1.3 (build 4) or a compatible newer build. Before quitting the Mac client, resolve any **Unconfirmed** items with **Check**. The queue and its job IDs are held in memory.
 
-Follow the [iPhone setup](../ios/README.md#install-on-iphone) with the existing signing team and bundle identifier. Keep the private team setting in the ignored local configuration. Rebuild and reinstall before a development profile expires. Verify add-only Photos access and wireless pairing in Device Hub. After a reboot unlock the phone once. Verify delivery with an approved test file and a matching save receipt. The local doctor checks the Mac installation and does not validate signing on the phone.
+Follow the [iPhone setup](../ios/README.md#install-on-iphone) with the existing signing team and bundle identifier. Keep the private team setting in the ignored local configuration. For a manual upgrade, disable the renewal job first, install the new build, then run renewal setup again with its exact signed artifact. The worker keeps the version selected at setup. Verify add-only Photos access and wireless pairing in Device Hub. After a reboot unlock the phone once. Verify delivery with an approved test file and a matching save receipt. The local doctor checks the Mac installation and does not validate signing on the phone.
 
 ## Stop or uninstall
 
-Quit the app and let active imports finish. Verify the label and paths with launchctl print before unloading the user job.
+If enabled, [stop the renewal job](#optional-receiver-renewal) separately. Quit the app and let active imports finish. Verify the label and paths with launchctl print before unloading the user job.
 
 ```sh
 launchctl bootout "gui/$(id -u)/com.danial.iphone-import"
@@ -107,3 +109,46 @@ launchctl bootout "gui/$(id -u)/com.danial.iphone-import"
 To keep it stopped after login, move only the matching plist in ~/Library/LaunchAgents to the Trash. Move ~/Applications/TakePort.app to the Trash if removing TakePort. Keep the checkout until you decide what to do with private history, settings and pending selections. Removing the checkout discards that profile. It can also contain source edits. Never remove ~/Movies/iPhone or the custom destination as part of uninstall. Those are the user's recordings.
 
 The temporary cache is under the current user's DARWIN_USER_TEMP_DIR in com.danial.takeport.previews. Inspect it only after both the app and job have stopped. macOS may reclaim temporary data. If you uninstall before the next login, the TakePort scanner will no longer run its boot cleanup.
+
+## Optional receiver renewal
+
+Use this only for a development receiver installed with Xcode automatic signing on one paired iPhone. The user must be signed in on this Mac. Use a reviewed checkout with a matching installed iPhone build. Run the following from the checkout, replacing the example path with the exact signed iPhone app used for that installation.
+
+```sh
+.venv/bin/python tools/renew_receiver.py --enable "/path/to/Debug-iphoneos/TakePort.app"
+.venv/bin/python tools/renew_receiver.py --status
+launchctl print "gui/$(id -u)/com.danial.takeport.renew"
+```
+
+To locate the signed app, open the iPhone target’s build products in Xcode and choose the device build you installed. Use the app bundle in the iPhone build products folder. The Mac app and simulator build cannot serve as the baseline.
+
+Setup reads the expiry from the supplied signed app, verifies the configured phone, bundle, team and installed version, and pins the installation URL by hash. Device inventory cannot independently read the embedded expiry. Supply the right artifact even if two builds have the same version number. The local team file should contain only the DEVELOPMENT_TEAM assignment. Setup snapshots tracked iOS build inputs from the working tree and the ignored team setting. Check the source before opting in. Rerun setup after manually installing a new version. A changed or missing installation blocks replacement. Add `--now` at setup only for an intentional early renewal test.
+
+With the paired iPhone available, run `tools/CheckSigning.command` to build and sign a local copy with Xcode. This does not install the copy or update the recorded expiration. Review any Keychain request on the Mac itself. Repeat the check to distinguish a one-time approval from reusable access. Never paste passwords into the terminal or send them to a maintainer.
+
+The separate login LaunchAgent runs at load and every three hours. The Mac must be awake, logged in and online during at least one check in the final 72 hours. Keep the configured phone paired and reachable over Wi-Fi, without a cable. Xcode must be signed in and able to use its key in the login keychain. macOS may request permission. A persistent grant to codesign applies to other uses of that key too. No password is stored by TakePort. Apple may require renewed login or new agreements.
+
+Only stale Xcode-managed Personal Team profiles for this precise app, team and single device are held aside during a build. The worker restores them on exit or at the next start after an interruption. Avoid concurrent manual builds of this target. It requests automatic provisioning, checks the signature and requires a strictly later expiry outside the renewal window. It installs in place without launching the app or writing to Photos. Busy senders and staged files defer installation. Inspect orphan jobs using the receiver guide before intervening. A pending build can be reused on retry. A lost installation acknowledgement followed by an unexpected installation URL requires manual verification.
+
+The status command reports the last check, the last successful renewal when known, the next window and expiration in local time. It reads the local record without contacting the phone. Check the job separately with the launchctl command above.
+
+| Result | Next step |
+|---|---|
+| Configured | The baseline is recorded. Check that the login job loaded. |
+| Current | No renewal is due. This check skips the phone. |
+| Renewed over Wi-Fi | The installer acknowledged the receiver and a second inventory matched. |
+| Device unavailable or busy | Keep both devices on Wi-Fi, disconnect the cable and let transfers finish. The job retries at the next interval. |
+| Signing failed or timed out | Check the Xcode account and Keychain locally. Run the signing check when no installation is pending. |
+| Installation changed | Verify the installed app and its matching artifact before repeating setup. |
+
+The worker requests a macOS notification when failures persist within 36 hours of expiry, at most once per 12 hours. Notification display depends on local settings. Inspect the private state/renewal/last-build.log for signing errors. Never publish local status, logs, profiles, builds, snapshots or agent files. If signing has expired, try the worker while connected. If needed, reinstall from Xcode with the same account and run setup again. Avoid uninstalling the app.
+
+To disable, wait until the worker is idle, then unload and move only this job out of the login directory.
+
+```sh
+job="$HOME/Library/LaunchAgents/com.danial.takeport.renew.plist"
+launchctl bootout "gui/$(id -u)" "$job"
+mv "$job" state/renewal/disabled.plist
+```
+
+This leaves the camera scanner, phone app and media intact.

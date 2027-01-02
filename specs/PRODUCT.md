@@ -52,3 +52,15 @@ A preview still uses Wi-Fi bandwidth. Full-file preparation trades startup time 
 ## Design source
 
 Use [the approved PNG](../design/TakePort.png) for the header. Generate the icon representations through design/Icon.swift. macOS applies its own corner mask, so the packaging step fills transparent margins with matching gold to avoid a second dark frame. The in-window mark retains the original alpha.
+
+## Optional receiver maintenance
+
+A Mac login job can renew a configured Personal Team iPhone receiver automatically during the last three days of its profile. The job must leave import mode and media unchanged, avoid interrupting a sender, and require a later expiry and a verified wireless installation. No unattended installation on another phone, downgrade, fresh install or silent Apple Account login is supported. No action is required in the receiver for routine renewal. See [operations](../docs/OPERATIONS.md#optional-receiver-renewal) for prerequisites and exceptions.
+
+### Acceptance criteria
+
+- Setup is optional and independent of automatic camera imports. An import-only installation needs no receiver signing job.
+- Check at login and every three hours. Routine checks before the final 72 hours skip the device. During the window, retry when Wi-Fi returns or a transfer finishes.
+- Renew the reviewed receiver in place on the configured paired iPhone. Require an idle inbox, a valid signature, more than 72 hours of remaining validity and a strictly later expiration. Preserve outstanding media jobs and reject a changed installation.
+- Expose local status and the next window. On persistent failure within 36 hours of expiry, request a notification at most every 12 hours. A person may need to resolve Apple Account or Keychain prompts.
+- Allow removal of the renewal job independently of camera imports, saved files and the installed receiver.

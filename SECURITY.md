@@ -20,6 +20,12 @@ If a deletion result is uncertain, refresh the list and inspect the original dev
 
 Sending shares the selected files and embedded metadata with the paired iPhone. TakePort uses its own File Sharing folder and requests add-only access to Photos. Pair only trusted development Macs. A paired Mac with Device Hub access can submit files while the phone is locked after initial Photos authorization. Revoke TakePort’s add permission in iOS Settings to stop Photos saves. Photos may sync imported assets according to the user's existing iCloud settings. Keep receipts and staging data private. Never point the sender at a camera app container or modify the Photos database.
 
+## Optional receiver renewal
+
+The renewal agent runs reviewed code from your checkout at login and on a timer. Keep the checkout private and inspect changes to the Python entry points and their imports. Setup pins a separate copy of the reviewed iOS sources. The snapshot includes the private team setting. The signed build, cached profiles, installation fingerprints, timestamps and Xcode output under `state/renewal/` are private. Even a hashed device or installation identifier should stay local.
+
+Xcode manages account access and Keychain holds the signing key. A persistent codesign grant applies to other uses of that key. Enter credentials only in trusted macOS or Apple dialogs. [Disabling the renewal job](docs/OPERATIONS.md#optional-receiver-renewal) stops future checks and leaves Keychain permissions unchanged.
+
 ## Before publishing
 
 Document the minimum supported operating systems and required dependencies. Omit the actual machine model, OS build, host name, private paths, device identifiers, local signing settings and exact device activity timestamps. Use synthetic data for screenshots and review both visible content and metadata.

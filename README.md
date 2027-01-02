@@ -113,6 +113,16 @@ Click **Refresh**, wait for the first scan, then run `.venv/bin/python tools/doc
 
 For Mac-to-iPhone transfers, [install the iPhone app](ios/README.md#install-on-iphone) with your own signing team and grant permission to add photos once. Pair the device in Xcode and disconnect the cable. Unlock the phone once after each reboot. You can skip this step if you only import clips.
 
+### Keep the iPhone receiver signed (optional)
+
+With a free Personal Team, the receiver needs a new provisioning profile every seven days. [Enable automatic renewal](docs/OPERATIONS.md#optional-receiver-renewal) once using the signed iPhone app you installed. A separate Mac login agent checks every three hours. Starting three days before expiry it can sign and reinstall the same receiver over paired Wi-Fi, even with the Mac app closed. Leave the Mac awake and signed in, Xcode online and the iPhone reachable during that window. Account or Keychain prompts may need your attention.
+
+After setup, check the recorded expiry and the next renewal window from the project folder.
+
+```sh
+.venv/bin/python tools/renew_receiver.py --status
+```
+
 ## Use TakePort
 
 | Goal | Action |
@@ -161,6 +171,7 @@ The importer can reuse a complete preview after checking it against the phone. I
 | Symptom | Check |
 |---|---|
 | **Unconfirmed** after sending | Keep the queue open. Click **Check** to look for a receipt without uploading again. See [outgoing recovery](ios/README.md#recovery) before retrying. |
+| Renewal needs attention | Check the [renewal status and recovery steps](docs/OPERATIONS.md#optional-receiver-renewal). Keep the existing receiver installed. |
 | Locked delivery unavailable | Confirm the receiver is signed and current, the iPhone is paired in Xcode and Photos access is enabled. For foreground delivery, open TakePort on the iPhone. |
 | **Offline** in the camera library | Unlock the phone, verify Finder Wi-Fi visibility without the cable and run `.venv/bin/python tools/configure.py --check`. Only one Network device should be visible during setup. |
 | **Check failed** or empty list | Check both camera apps, shared Documents access, an available destination, and the private log under **View log**. |

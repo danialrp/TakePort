@@ -1,5 +1,6 @@
 """Send one explicit Mac selection to the native TakePort iOS inbox."""
 import asyncio
+import fcntl
 import hashlib
 import json
 import os
@@ -243,7 +244,13 @@ def main():
     try:
         job = json.loads(sys.stdin.readline())
         checking = job.get('check', False)
-        asyncio.run(supervised(job))
+        imp.STATE.mkdir(mode=0o700, exist_ok=True)
+        with (imp.STATE / 'receiver-install.lock').open('a') as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise Refused('Updating TakePort on iPhone. Try again shortly.')
+            asyncio.run(supervised(job))
         return
     except Refused as exc:
         message = str(exc)

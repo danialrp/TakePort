@@ -31,6 +31,7 @@ On a fresh checkout, follow [the setup instructions](README.md#install) through 
 | Preview performance | prefetch.py, preview_store.py, tests/test_prefetch.py, tests/Playback.swift | Ordering, resume, verified local playback, free space, stalls, purge and boot isolation |
 | iPhone deletion | delete_clip.py, tests/test_delete.py, DeleteControl in Panel.swift | One exact target, current identity, lock, refusal, no retry and Mac copy preserved |
 | Send to iPhone | SendPhotos.swift, send_photos.py, coredevice_send.py, ios/ | Mixed queue order, exact receiver, locked delivery, read-only Check and duplicate protection |
+| iPhone profile renewal | tools/renew_receiver.py, tests/test_renewal.py, docs/OPERATIONS.md | Private source snapshot, automatic signing, verified later expiry, same installation, sender lock and Wi-Fi only |
 | Deployment and troubleshooting | tools/configure.py, install_agent.py, build.sh, tools/doctor.py | Paths in live job and signed bundle, dependencies, history integrity, actual refresh |
 
 ## Completion criteria
@@ -42,3 +43,11 @@ Report the tests run, device versus simulated coverage and unresolved limitation
 Start with SendPhotos.swift, send_photos.py, coredevice_send.py, ios/README.md and the inbox contract. The dedicated, manually triggered receiver inbox is the sole outbound write target. Keep it separate from camera imports and deletion. Do not add a server or send to another device. Preserve explicit user selection and never replay a published job. Verify drag handling and Swift queue ordering in addition to Python tests. Test the real inbox with the injected save callback on Mac. Do not infer an iPhone build, permission prompt or successful Photos commit from that test. Keep local signing teams and provisioning data out of Git.
 
 Keep import discovery independent from outgoing status. Exercise both wireless paths. The preferred Device Hub path requires the same configured device, no wired entry and paired localNetwork before each operation. Require receiver build 4 or later for a background-v1 manifest and launch only the configured TakePort receiver after publication. Legacy foreground paths still require a fresh heartbeat. Verify the signed receiver version with a scoped app inventory. Never use a launch acknowledgement as evidence of a Photos save. Never use Device Hub to browse other containers. Treat a lost commit acknowledgement as unconfirmed and use read-only Check.
+
+## Receiver renewal handoff
+
+- Read [operations](docs/OPERATIONS.md#optional-receiver-renewal), [contracts](specs/CONTRACTS.md#receiver-renewal) and [tests](docs/TESTING.md#personal-team-renewal). The optional renewal agent runs independently of the scanner. Pausing imports does not stop renewal.
+- On a configured Mac, `.venv/bin/python tools/renew_receiver.py --status` reads private local state. The doctor checks the scanner. Keep status output and launchctl details local. Use synthetic fixtures in tests.
+- Running the worker with no flags can install an update. Setup with `--enable` replaces the baseline, pins working-tree sources and loads the job. Adding `--now` can force an early renewal. The signing check can contact Apple. Reserve these actions for an authorized device run. Never approve Keychain prompts on someone else's behalf.
+- Check both sides of the sender lock. Preserve pending jobs, require paired Wi-Fi, and verify the installed build before and after installation. A successful build alone cannot establish renewal. When the installation identity changes unexpectedly, inspect the installed version before setting a new baseline.
+- Report test methods and results in aggregate. Omit device state, receipt counts, identifiers, account details, private timestamps, logs and local paths from Git. Verify both commit identities and the staged tree before pushing.
