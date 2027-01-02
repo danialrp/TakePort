@@ -94,7 +94,7 @@ Finish active work and quit the client. Unload the user job using step 3 above. 
 
 ### Upgrading the iPhone receiver
 
-The Mac build and iOS installation are separate. For resumable locked delivery use Mac 1.6 or 1.7 with receiver 1.4 (build 5). Earlier build 4 supports locked single-payload transfers. Before quitting the Mac client, resolve any **Unconfirmed** items with **Check**. Mac 1.6 saves queued rows locally. Finish the previous version’s in-memory queue before upgrading.
+The Mac build and iOS installation are separate. For resumable locked delivery use Mac 1.6 through 1.8 with receiver 1.4 (build 5). Earlier build 4 supports locked single-payload transfers. Before quitting the Mac client, resolve any **Unconfirmed** items with **Check**. Mac 1.6 saves queued rows locally. Finish the previous version’s in-memory queue before upgrading.
 
 Follow the [iPhone setup](../ios/README.md#install-on-iphone) with the existing signing team and bundle identifier. Keep the private team setting in the ignored local configuration. For a manual upgrade, disable the renewal job first, install the new build, then run renewal setup again with its exact signed artifact. The worker keeps the version selected at setup. Verify add-only Photos access and wireless pairing in Device Hub. After a reboot unlock the phone once. Verify delivery with an approved test file and a matching save receipt. The local doctor checks the Mac installation and does not validate signing on the phone.
 
@@ -164,3 +164,12 @@ Use Transfer recovery to resume or discard only eligible staging. If renewal is 
 Upgrade the Mac app with the normal build procedure. The scanner, phone receiver and signing job need no migration. Preserve private state, including clip-reviews.json. A missing file starts with empty reviews. If a review warning appears, quit the Mac client and preserve the original before any repair. Check permissions and free space. Restore a known good private copy if available.
 
 If a thumbnail is missing, check for Ready or On Mac, file availability, matching size, video stream and codec support. Both media tools must be executable. The decoder searches /opt/homebrew/bin, /usr/local/bin and /opt/local/bin. Missing HDR or Log tags leave that label blank. For a disabled batch action, check Wi-Fi, active filters, saved files, existing requests and rejection marks.
+
+## File management in 1.8
+
+Build from the checkout root and upgrade the Mac client, scanner, preview worker and sender together while idle. Keep the existing receiver and renewal installation. Preserve all private state, especially the queue, sent.sqlite, history.sqlite, management.json, transfer-hold and outgoing journal. No manual database migration is needed.
+
+- On demand leaves existing complete previews available. Over limit means one clip cannot fit or protected files occupy the budget. Increase the limit, release priority or import directly. On low space, free storage on the relevant volume. Clearing previews pauses buffering to avoid an immediate refill.
+- If a template is invalid, correct it in Settings. If the file itself cannot be read, quit the client, preserve the original privately and restore a valid snapshot. Do not discard requests.
+- A Duplicate badge refers to a matching prior Mac copy. Reused entries share the same destination. Use History to inspect it. A duplicate send refers to a past confirmed receipt, even if a user later removed that photo. Use Send Again only when another save is intended.
+- Pause Transfers is independent of Pause Buffering. Resume Transfers restores scanner eligibility. Outbound jobs wait for explicit action. Closing the window stops background preview preparation. Open the window again to restart it.

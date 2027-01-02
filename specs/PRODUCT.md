@@ -1,4 +1,4 @@
-# TakePort 1.7 product specification
+# TakePort 1.8 product specification
 
 **Owner and credit**  Danial Panah
 
@@ -8,7 +8,7 @@
 
 **iPhone to Mac**  Import video files from MoviePro and Final Cut Camera on iPhone into Finder folders on Mac. Users can then open the files in Final Cut Pro or another editor.
 
-**Mac to iPhone**  Send selected photos and videos from TakePort 1.7 to Photos through TakePort 1.4 for iOS. The development-signed receiver can process a queue while locked through Xcode Device Hub after initial permission and the first unlock after boot. See [installation](../ios/README.md) and [device validation](../VALIDATION.md).
+**Mac to iPhone**  Send selected photos and videos from TakePort 1.8 to Photos through TakePort 1.4 for iOS. The development-signed receiver can process a queue while locked through Xcode Device Hub after initial permission and the first unlock after boot. See [installation](../ios/README.md) and [device validation](../VALIDATION.md).
 
 **Future scope**  Additional apps and file types are candidates for future releases. [Contributions and forks](../CONTRIBUTING.md) are welcome. Document the transfer direction and supported formats for each release.
 
@@ -50,6 +50,15 @@
 | TP-22 | Combine app and filename search with Favorites, Hide rejected, Rejected, Rated and With markers. Restrict selection to visible IDs after refresh. Support individual toggles, Command and Shift ranges. |
 | TP-23 | Import Selected and Import Favorites add eligible current clips once. Skip offline, stale, rejected, queued and saved entries. Keep all existing requests. Disable trash during multi-selection. Preserve independent auto-import behavior. |
 | TP-24 | Support the [review keys](../README.md#new-in-17--review-your-takes) in the active browser and player. Preserve text editing and system shortcuts. Navigation keeps the preview session order. |
+
+## File management in 1.8
+
+| ID | Acceptance |
+|---|---|
+| TP-25 | Support cache budgets, preload count including on demand, explicit priority, pause, resume, confirmed clearing and least-recently-used eviction under pressure. Protect active and requested clips. Retain the 15 GiB reserve and verify partial reuse. |
+| TP-26 | Detect byte-identical renamed files in both directions. Require a live Mac match for optional reuse and a prior successful receipt scoped to this phone for outbound suppression. Offer an explicit Send Again. |
+| TP-27 | Offer validated destination templates, recording date, project, app, original stem and stable take numbers. Reject traversal and symlink children. Leave historical locations unchanged. |
+| TP-28 | Offer a native menu bar and quick panel with transfer controls, storage, queue, signing and connection state. Keep manual sending explicit, preserve unresolved jobs and fence published uploads. |
 
 ## Outgoing queue behavior
 

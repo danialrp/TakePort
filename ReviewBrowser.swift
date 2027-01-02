@@ -129,6 +129,7 @@ struct ClipPicture: View {
 }
 
 struct ClipTile: View {
+    @EnvironmentObject var management: Management
     let clip: Clip
     let source: MediaSource?
     let saved: URL?
@@ -154,10 +155,12 @@ struct ClipTile: View {
         }.buttonStyle(.plain).help("Toggle selection").accessibilityLabel((selected ? "Deselect " : "Select ") + clip.name)
     }
     private var status: some View {
-        let label = saved != nil ? "On Mac" : (queued ? "Queued" : cache?.label(clip.size) ?? "Waiting")
+        let duplicate = cache?.duplicate == true && saved == nil && !queued
+        let label = saved != nil ? "On Mac" : (queued ? "Queued" : duplicate ? "Duplicate" : cache?.label(clip.size) ?? "Waiting")
         return VStack(alignment:.leading,spacing:4) {
             HStack(spacing:4) {
                 if saved != nil || label == "Ready" { Image(systemName:"checkmark.circle.fill").foregroundStyle(.green) }
+                if duplicate { Image(systemName:"doc.on.doc").foregroundStyle(.blue).help("Ready preview matches a previously imported Mac file.") }
                 if label == "Low space" { Image(systemName:"exclamationmark.triangle.fill").foregroundStyle(.orange) }
                 Text(label).lineLimit(1).minimumScaleFactor(0.83)
             }.font(.caption.monospacedDigit())
@@ -189,6 +192,9 @@ struct ClipTile: View {
     private var labels: some View {
         HStack(spacing:7) {
             ReviewStars(count:review.stars) {apply(.rate($0))}
+            if management.options.priority == clip.id {
+                Image(systemName:"pin.fill").foregroundStyle(.blue).help("Buffer first")
+            }
             if !review.markers.isEmpty {
                 Label(String(review.markers.count),systemImage:"bookmark.fill").font(.caption).foregroundStyle(.blue)
             }
@@ -247,6 +253,11 @@ struct ClipTile: View {
             Button(review.rejected ? "Restore Take":"Reject Take") {apply(.reject)}
             Button("Clear Rating") {apply(.rate(0))}.disabled(review.stars == 0)
             Divider()
+            if saved == nil {
+                Button(management.options.priority == clip.id ? "Remove Buffer Priority" : "Buffer First") {
+                    management.priority(clip.id)
+                }
+            }
             Button("Preview",action:play).disabled(!canPlay)
             if saved == nil && !queued {Button("Import",action:request).disabled(!online)}
         }

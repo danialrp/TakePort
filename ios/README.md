@@ -1,6 +1,6 @@
 # Send from Mac to iPhone Photos
 
-TakePort 1.4 for iPhone is the native receiver for TakePort 1.6 and 1.7 on Mac. It runs on iOS 17 or later. The Mac app still works on its own for imports. No other transfer app, cloud drive or network server is needed.
+TakePort 1.4 for iPhone is the native receiver for TakePort 1.6 through 1.8 on Mac. It runs on iOS 17 or later. The Mac app still works on its own for imports. No other transfer app, cloud drive or network server is needed.
 
 ## Install on iPhone
 

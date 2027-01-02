@@ -23,6 +23,7 @@ struct Item:Codable,Identifiable {
     let time,seconds:Double
     let size:Int64
     let trash:String?
+    let duplicate:String?
     var exists:Bool {fm.fileExists(atPath:path)}
 }
 struct Last:Decodable {let connection:String; let errors:Int; let checked:Double}
@@ -88,6 +89,7 @@ struct DeleteControl: View {
     }
 }
 struct CacheEntry:Decodable {
+    let duplicate:Bool?
     let phase:String
     let done:Int64
     func label(_ size:Int64)->String {
@@ -100,6 +102,7 @@ struct CacheEntry:Decodable {
 struct CacheSnapshot:Decodable {
     let pid:Int32
     let boot:String
+    let used:Int64?
     let entries:[String:CacheEntry]
     func url(_ clip:Clip)->URL? {
         guard entries[clip.id]?.phase=="Ready", UUID(uuidString:boot) != nil,
@@ -230,6 +233,7 @@ struct Preview:View {
     @State var busy=true
     @State private var previewRate = TransferMeter()
     @State var began=Date()
+    @EnvironmentObject var management: Management
     var buffer:CacheEntry? {cache?.entries[clip.id]}
     func play(_ url:URL) {
         began=Date()
@@ -288,7 +292,12 @@ struct Preview:View {
                             }
                             if b.phase=="Low space" {Text("Free up space on your Mac. TakePort reserves 15 GiB.")}
                             if b.phase=="Offline" {Text("Waiting for your iPhone on Wi-Fi.")}
-                            if b.phase=="Paused" {Text("Waiting for imports to finish.")}
+                            if b.phase=="Over limit" {Text("Increase the cache limit in Settings or import this clip.")}
+                            if b.phase=="Paused" {
+                                if management.held { Text("Transfers are paused. Resume from the menu bar.") }
+                                else if management.options.paused { Button("Resume Buffering"){management.pausePreviews()} }
+                                else { Text("Waiting for imports to finish.") }
+                            }
                         } else {
                             ProgressView().controlSize(.regular)
                             Text(player == nil ? "Preparing preview…" : "Opening video…")
@@ -365,9 +374,11 @@ struct Panel:View {
     @State var error=""
     @State var root=home.appendingPathComponent("Movies/iPhone")
     @State var tab=0
+    @State private var quickControls=false
     @StateObject private var health = Diagnostics()
     @State private var download = TransferMeter()
-    @StateObject private var outgoing = PhotoQueue(project:base)
+    @ObservedObject var outgoing: PhotoQueue
+    @ObservedObject var management: Management
     @State var filter="All apps"
     @State var preview:ReviewSession?
     @State private var selection = ClipSelection()
@@ -391,7 +402,9 @@ struct Panel:View {
         if let p = progress {
             if previous?.name != p.name || previous?.app != p.app { download = TransferMeter() }
             download.sample(p.done)
+            management.receiving = download.summary(total:p.total)
         }
+        if progress == nil && management.receiving != "Idle" { management.receiving = "Idle" }
         if let dest=try? String(contentsOf:file("destination.txt"),encoding:.utf8){root=URL(fileURLWithPath:dest)}
         if let rows:[Item]=read("history.json"){items=rows}
         if let rows:[Clip]=read("clips.json"){
@@ -497,6 +510,10 @@ struct Panel:View {
                     Text("TakePort").font(.system(size:24,weight:.bold,design:.rounded)).foregroundStyle(brandColor)
                     Text("by Danial Panah").foregroundStyle(.secondary)
                 }
+                Button {quickControls.toggle()} label:{
+                    Image(systemName:"movieclapper").font(.title3)
+                }.buttonStyle(.plain).accessibilityLabel("Quick controls").help("Menu bar controls")
+                    .popover(isPresented:$quickControls){TakePortMenu(model:management,queue:outgoing)}
                 Spacer()
                 if tab == 3 {
                     Label("Device health",systemImage:"waveform.path.ecg").fontWeight(.medium)
@@ -526,6 +543,10 @@ struct Panel:View {
                         .foregroundStyle(.secondary)
                     Spacer()
                     cacheSummary
+                    Button {management.pausePreviews()} label:{
+                        Image(systemName:management.options.paused ? "play.circle":"pause.circle")
+                    }.buttonStyle(.plain).help(management.options.paused ? "Resume Buffering" : "Pause Buffering")
+                    .accessibilityLabel(management.options.paused ? "Resume Buffering" : "Pause Buffering")
                     Divider().frame(height:16)
                     Label {
                         Text("Wi-Fi only").fontWeight(.medium)
@@ -561,11 +582,13 @@ struct Panel:View {
                 Button("Open in Finder"){ NSWorkspace.shared.open(root) }
             }
             ForEach(apps,id:\.self){app in
-                let dir=root.appendingPathComponent(app)
+                let custom = management.options.folders != "{app}"
+                let dir = custom ? root : root.appendingPathComponent(app)
+                let location = custom ? root.path+"/"+management.options.folders.replacingOccurrences(of:"{app}",with:app).replacingOccurrences(of:"{project}",with:management.options.project) : dir.path
                 HStack{
                     Image(systemName:"folder.fill").foregroundStyle(brandColor)
                     Text(app).fontWeight(.medium).frame(width:135,alignment:.leading)
-                    Text(dir.path).font(.system(size:12,design:.monospaced)).foregroundStyle(.secondary).textSelection(.enabled).truncationMode(.middle).lineLimit(1)
+                    Text(location).font(.system(size:12,design:.monospaced)).foregroundStyle(.secondary).textSelection(.enabled).truncationMode(.middle).lineLimit(1)
                     Spacer()
                     Button{NSWorkspace.shared.open(dir)} label:{Image(systemName:"arrow.up.forward.square")}.help(dir.path)
                 }
@@ -601,7 +624,7 @@ struct Panel:View {
             Image(systemName:"film").foregroundStyle(brandColor)
             VStack(alignment:.leading,spacing:3){
                 Text(item.name).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
-                Text(item.app).foregroundStyle(.secondary).font(.caption)
+                Text(item.app+(item.duplicate.map{" · "+$0} ?? "")).foregroundStyle(.secondary).font(.caption)
             }.frame(minWidth:158,maxWidth:.infinity,alignment:.leading)
             Text(bytes(item.size)).frame(width:80,alignment:.leading)
             Text(item.via).frame(width:95,alignment:.leading)
@@ -624,7 +647,8 @@ struct Panel:View {
                     Text("History  ·  "+String(visible.count)).tag(1)
                     Text("Send to iPhone" + (outgoing.jobs.isEmpty ? "" : "  ·  " + String(outgoing.jobs.count))).tag(2)
                     Text("Health").tag(3)
-                }.labelsHidden().pickerStyle(.segmented).tint(.blue).frame(width:490)
+                    Image(systemName:"gearshape").accessibilityLabel("Settings").help("Settings").tag(4)
+                }.labelsHidden().pickerStyle(.segmented).tint(.blue).frame(width:525)
                 Spacer()
                 if tab < 2 {
                     Picker("",selection:$filter){
@@ -634,11 +658,13 @@ struct Panel:View {
                     TextField("Search clips",text:$query).textFieldStyle(.roundedBorder).frame(width:185)
                 }
             }
-            if tab == 3 {
+            if tab == 4 {
+                ManagementView(model:management,clips:clips,cache:cache)
+            } else if tab == 3 {
                 HealthDashboard(model:health,queue:outgoing)
             } else if tab == 2 {
                 SendPhotos(queue:outgoing, gold:brandColor)
-                    .disabled(["renew","discard"].contains(health.busy))
+                    .disabled(["renew","discard"].contains(health.busy) || management.held)
             } else if tab == 0 {
                 ReviewBrowser(clips:available,saved:savedClips,cache:cache,online:online,
                     allowDelete:online && progress == nil,queued:queue,reviews:reviews,
@@ -656,6 +682,14 @@ struct Panel:View {
     var body:some View {
         VStack(spacing:16){
             header
+            if !management.error.isEmpty {Text(management.error).foregroundStyle(.red)}
+            if management.held {
+                HStack {
+                    Label("Transfers paused. Queued sends still require Send.",systemImage:"pause.circle")
+                    Spacer()
+                    Button("Resume Transfers"){management.toggleTransfers(outgoing);if !running {refresh()}}
+                }
+            }
             library
             if tab < 2 {
                 destinations
@@ -679,6 +713,7 @@ struct Panel:View {
             VStack(alignment:.leading,spacing:14) {
                 Text(item.name).font(.title2.bold())
                 Text(item.app+"   ·   "+item.via+"   ·   "+bytes(item.size)+"   ·   "+stamp(item.time))
+                if let info=item.duplicate {Label(info,systemImage:"doc.on.doc")}
                 Text("Original destination").font(.headline)
                 Text(item.path).textSelection(.enabled).font(.system(.body,design:.monospaced))
                 if let trash=item.trash {
@@ -694,12 +729,22 @@ struct Panel:View {
                 }
             }.frame(width:560,alignment:.leading).padding(24)
         }
+        .environmentObject(management)
+        .onChange(of:management.route,initial:true) { _, route in
+            guard let route else {return}
+            tab=route
+            management.route=nil
+            if management.chooseFiles {
+                management.chooseFiles=false
+                DispatchQueue.main.async {outgoing.choose()}
+            }
+        }
         .environment(\.layoutDirection,.leftToRight)
         .environment(\.locale,Locale(identifier:"en_US"))
         .onAppear{update();checkWorker();NSApp.activate(ignoringOtherApps:true); if !running{refresh()}}
         .onReceive(clock){_ in checkWorker();update() }
         .onDisappear{
-            outgoing.stop()
+            management.receiving = "Idle"
             if let job=worker,job.isRunning { job.terminate() }
             worker=nil
             retryAt=Date.distantPast
@@ -708,7 +753,18 @@ struct Panel:View {
     }
 }
 @main struct TakePortApp:App {
+    @Environment(\.openWindow) private var openWindow
+    @StateObject private var queue = PhotoQueue(project:base)
+    @StateObject private var model = Management()
     var body:some Scene{
-        Window("TakePort",id:"main"){Panel()}.defaultSize(width:975,height:790)
+        Window("TakePort",id:"main"){Panel(outgoing:queue,management:model)}.defaultSize(width:975,height:790)
+        .commands {
+            CommandGroup(after:.appSettings) {
+                Button("Settings…"){model.route=4;openWindow(id:"main");NSApp.activate(ignoringOtherApps:true)}.keyboardShortcut(",",modifiers:.command)
+            }
+        }
+        MenuBarExtra("TakePort",systemImage:"movieclapper"){
+            TakePortMenu(model:model,queue:queue)
+        }.menuBarExtraStyle(.window)
     }
 }

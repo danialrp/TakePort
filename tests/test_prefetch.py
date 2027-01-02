@@ -208,3 +208,115 @@ class Prefetch(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await imp.reuse_preview(self.phone,self.row['path'],self.phone.info,self.key,local))
         self.assertEqual(local.read_bytes(),b'keep')
         self.assertTrue(self.target.exists())
+
+    async def test_preload_limit_and_manual_priority(self):
+        other = self.clip(1)
+        self.write('clips.json',[self.row,other])
+        self.write('management.json',dict(count=0))
+        self.assertIsNone(self.worker.next_clip())
+        self.assertEqual(self.worker.status[self.key]['phase'],'On demand')
+        self.write('management.json',dict(count=1,priority=other['id']))
+        self.assertEqual(self.worker.next_clip(),other)
+        self.write('preview-focus.json',dict(id=self.key,pid=os.getppid()))
+        self.assertEqual(self.worker.next_clip(),self.row)
+        self.write('management.json',dict(limit=10))
+        self.write('clips.json',[dict(self.row,size=10**10+1)])
+        self.assertIsNone(self.worker.next_clip())
+        self.assertEqual(self.worker.status[self.key]['phase'],'Over limit')
+
+    async def test_pause_resume_and_clear_are_local_only(self):
+        self.part.write_bytes(self.phone.data[:128])
+        self.write('management.json',dict(paused=True))
+        self.assertIsNone(self.worker.next_clip())
+        self.assertEqual(self.worker.used,128)
+        self.assertTrue(self.part.exists())
+        self.write('management.json',dict(paused=False))
+        self.assertEqual(self.worker.next_clip(),self.row)
+        await self.copy()
+        flag=self.state/'clear-cache'
+        self.write('management.json',dict(paused=True))
+        self.write('preview-focus.json',dict(id=self.key,pid=os.getppid()))
+        flag.touch()
+        self.assertIsNone(self.worker.next_clip())
+        self.assertTrue(self.target.exists())
+        self.write('preview-focus.json',{})
+        request=self.state/('request-'+self.key)
+        request.touch()
+        flag.touch()
+        self.worker.next_clip()
+        self.assertTrue(self.target.exists() and request.exists())
+        request.unlink()
+        flag.touch()
+        self.worker.next_clip()
+        self.assertFalse(self.target.exists() or flag.exists())
+        self.assertEqual(self.worker.used,0)
+
+    async def test_transfer_hold_and_pause_retain_progress(self):
+        self.part.write_bytes(b'prefix')
+        (self.state/'transfer-hold').touch()
+        with self.assertRaises(pf.YieldWork):
+            await self.copy()
+        with self.assertRaises(imp.Paused):
+            imp.check_running()
+        self.assertEqual(self.part.read_bytes(),b'prefix')
+        (self.state/'transfer-hold').unlink()
+        self.write('management.json',dict(paused=True))
+        with self.assertRaises(pf.YieldWork):
+            await self.copy()
+        self.phone.fread.assert_not_awaited()
+
+    async def test_import_continues_verified_prefix(self):
+        data = bytes(range(256))*1024
+        self.phone.data = data
+        self.phone.info['st_size'] = len(data)
+        row = self.clip(3)
+        prefix = self.folder/(row['id']+'.part')
+        prefix.write_bytes(data[:196608])
+        local = self.state/'new.part'
+        self.phone.fseek = AsyncMock(wraps=self.phone.fseek)
+        with patch.object(imp,'verify',return_value=3),patch.object(imp,'CHUNK',65536):
+            digest,_=await imp.acquire(self.phone,row['path'],self.phone.info,row['id'],local,lambda:True)
+        self.assertEqual(imp.checksum(local),digest)
+        self.assertEqual(local.read_bytes(),data)
+        self.phone.fseek.assert_awaited_once_with(1,131072)
+        self.assertEqual(self.phone.fread.await_count,2)
+
+    async def test_bad_partial_rejected_and_retry_succeeds(self):
+        self.part.write_bytes(b'bad prefix')
+        local=self.state/'new.part'
+        with self.assertRaises(IOError):
+            await imp.acquire(self.phone,self.row['path'],self.phone.info,self.key,local,lambda:True)
+        self.assertFalse(self.part.exists() or local.exists())
+        with patch.object(imp,'verify',return_value=1):
+            await imp.acquire(self.phone,self.row['path'],self.phone.info,self.key,local,lambda:True)
+        self.assertEqual(local.read_bytes(),self.phone.data)
+
+    async def test_never_replace_import_checkpoint(self):
+        part = self.state/'import.part'
+        part.write_bytes(b'checkpoint')
+        self.part.write_bytes(b'incomplete')
+        self.assertFalse(imp.seed_partial(self.key,part,100))
+        self.assertEqual(part.read_bytes(),b'checkpoint')
+        self.assertFalse(imp.seed_partial('../outside',self.state/'new',10))
+
+    async def test_duplicate_badge_requires_live_identical_copy(self):
+        await self.copy()
+        local=self.state/'different-name.mov'
+        local.write_bytes(self.phone.data)
+        db=imp.database()
+        try:
+            with db:
+                db.execute('INSERT INTO imports VALUES (?,?,?,?,?,?,?,?)',
+                           ('prior','Camera',local.name,len(self.phone.data),imp.checksum(local),1,'Network',1))
+                db.execute('INSERT INTO destinations VALUES (?,?)',('prior',str(local)))
+            imp.history(db)
+        finally:
+            db.close()
+        self.worker.next_clip()
+        await self.worker.identify()
+        self.worker.next_clip()
+        self.assertTrue(self.worker.status[self.key]['duplicate'])
+        local.write_bytes(b'?'*len(self.phone.data))
+        await self.worker.identify()
+        self.worker.next_clip()
+        self.assertFalse(self.worker.status[self.key]['duplicate'])

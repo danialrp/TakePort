@@ -1,5 +1,6 @@
 """Native Mac queue to Swift receiver, replacing only the phone and Photos transaction."""
 from pathlib import Path
+import os
 import shlex
 import shutil
 import subprocess
@@ -38,6 +39,7 @@ class Pipeline(unittest.TestCase):
         r = self.root
         (r/'publications').write_text('')
         (r/'state/send-queue.json').unlink(missing_ok=True)
+        (r/'state/sent.sqlite').unlink(missing_ok=True)  # Independent synthetic receiver histories.
         output = subprocess.check_output([r/'queue',r,*names],text=True,timeout=75)
         self.assertEqual(output.strip().splitlines(),expected)
         self.assertEqual((r/'publications').read_text().splitlines(),names)
@@ -55,3 +57,17 @@ class Pipeline(unittest.TestCase):
                         '-frames:v','100','-c:v','rawvideo','-pix_fmt','uyvy422',movie],check=True)
         self.assertGreater(movie.stat().st_size, 160 * 1024**2)
         self.run_queue([movie.name, 'first image.png'], ['saved,saved'])
+
+    def test_renamed_duplicate_requires_new_approval(self):
+        r = self.root
+        self.run_queue(['second movie.mp4'], ['saved'])
+        (r/'state/send-queue.json').unlink()
+        result = subprocess.check_output([r/'queue',r,'lost-clip.mp4'],text=True,timeout=60)
+        self.assertEqual(result.strip(),'duplicate')
+        self.assertEqual((r/'publications').read_text().splitlines(),['second movie.mp4'])
+        (r/'state/send-queue.json').unlink()
+        shutil.copy(r/'second movie.mp4',r/'another.mp4')
+        result = subprocess.check_output([r/'queue',r,'another.mp4'],text=True,timeout=60,
+                                         env=dict(os.environ,TAKEPORT_TEST_SEND_AGAIN='1'))
+        self.assertEqual(result.splitlines(),['duplicate','saved'])
+        self.assertEqual((r/'publications').read_text().splitlines(),['second movie.mp4','another.mp4'])

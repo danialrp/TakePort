@@ -102,3 +102,19 @@ The worker defers when the receiver heartbeat is at most 15 seconds old or an in
 The Mac writes `state/clip-reviews.json` atomically with owner-only permissions. Version 1 has integer `version`, Boolean `grid` and a `reviews` dictionary keyed by the scanner's lowercase 64-character hexadecimal clip ID. Values hold Boolean `favorite` and `rejected`, integer `stars` from 0 to 5 and an ascending unique integer array `markers` in milliseconds. Zero clears a rating. New points within 100 ms of an existing point are ignored. Empty reviews are omitted. An unknown schema or invalid entry prevents overwriting the original file. Never export the file, even without filenames.
 
 The default layout is Grid. Selection, filters, playhead and decoded images are transient. A changed clip version receives a new ID. A missing clip can leave a dormant review. The scanner ignores these marks. Batch actions create ordinary request files with exclusive creation and no symlink following. No batch action removes a request. The scanner decides transfer order, rechecks stability and publishes each verified copy independently.
+
+## File management in 1.8
+
+All of these records are local to the private state directory. They must stay outside Git and public diagnostics.
+
+| Record | Semantics |
+|---|---|
+| management.json | Atomic version 1. Integer limit in decimal GB (0 disables), count from -1 (all) through 0 (on demand) to 999, paused Boolean, priority as empty or one catalog ID, project, folders, filename and reuse Boolean. Defaults preserve 1.7 behavior. |
+| preview-cache.json | Adds used bytes, including partials, and an optional duplicate Boolean for Ready entries. The worker's current PID and boot checks still apply. |
+| clear-cache | One-shot request consumed by the preview worker under the private store lock. Buffering stays paused until resumed. |
+| transfer-hold | Persistent user hold independent of maintenance pause. Do not remove as part of deployment. |
+| phone-storage.json | Last successful Network reading of available data bytes and check time. Hide after 70 seconds or while disconnected. |
+| history.sqlite | Additive takes and duplicates tables keyed by source. Global sequence allocations share the import transaction. The original imports and destinations schema remains compatible. History rows can carry an optional duplicate label. |
+| sent.sqlite | Stores job, hashed destination, file SHA-256 and confirmed-save flag. Only saved rows suppress a repeat. The send queue has optional detectDuplicates and allowDuplicate fields and a terminal duplicate phase. A fresh explicit override retains the publication fence. |
+
+Templates are relative, with zero to five folder components. Date uses local recording time. The name token excludes the last extension. Take numbers have at least three digits. Only the original extension is appended. Reject unexpected tokens, dot-prefixed or oversized components, separators inside a component, and symlinks below the chosen root. Never interpret templates as shell commands.

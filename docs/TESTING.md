@@ -6,9 +6,9 @@ Run from the project root. Read [the baseline and measurements](../VALIDATION.md
 
 ```sh
 .venv/bin/python -m unittest -v
-.venv/bin/python -m coverage run --branch --source=importer,preview,delete_clip,prefetch,preview_store,send_photos,coredevice_send,health,tools.renew_receiver -m unittest -v
+.venv/bin/python -m coverage run --branch --source=importer,preview,delete_clip,prefetch,preview_store,send_photos,coredevice_send,health,tools.renew_receiver,management -m unittest -v
 .venv/bin/python -m coverage report -m
-swiftc -parse-as-library -warnings-as-errors -typecheck Panel.swift SendPhotos.swift Health.swift Review.swift ReviewMedia.swift ReviewBrowser.swift -framework AVKit
+swiftc -parse-as-library -warnings-as-errors -typecheck Panel.swift SendPhotos.swift Health.swift Review.swift ReviewMedia.swift ReviewBrowser.swift Management.swift -framework AVKit
 swiftc -parse-as-library -warnings-as-errors -typecheck ios/*.swift
 mkdir -p state/bench
 swiftc -warnings-as-errors -parse-as-library SendPhotos.swift tests/QueueHarness.swift -o state/bench/queue
@@ -16,7 +16,7 @@ state/bench/queue "$PWD/.venv/bin/python"
 zsh -n build.sh
 ```
 
-On a live installation, also run `.venv/bin/python tools/doctor.py`. The automated suite uses local fixtures and simulated devices. The native player benchmark and the live device checks are separate. Coverage includes the nine named Python modules. It does not measure SwiftUI, the installer, the doctor or real device behavior.
+On a live installation, also run `.venv/bin/python tools/doctor.py`. The automated suite uses local fixtures and simulated devices. The native player benchmark and the live device checks are separate. Coverage includes the ten named Python modules. It does not measure SwiftUI, the installer, the doctor or real device behavior.
 
 | Test entry point | Regression risks |
 |---|---|
@@ -96,3 +96,9 @@ Run the normal suite. For a targeted check run the following command.
 The native review harness checks every ordered pair of 32 range endpoints, 2,000 selection and refresh steps, 32 eligibility combinations, persistence and corrupt snapshots, physical keys, rotation, color tags, ten distinct frames and replacement of a file at the same path. The scanner integration queues two same-named videos with different IDs through Swift and verifies the two destination folders and history after a second scan.
 
 For manual checks use a separate signed test bundle with a disposable project root and simulated scanner and preview worker. Test Grid and List, ordinary and modifier clicks, keyboard navigation, typing in search, rejection, marker seek, filters and both batch actions. Confirm that existing requests survive and trash is disabled with multiple selections. Check offline playback from a complete local copy. Inspect the installed build separately without creating requests or changing user marks.
+
+## Release 1.8
+
+Run the routine suite, including tests.test_management, tests.test_prefetch, tests.test_service and tests.test_send_pipeline. Cover count and budget properties, protected eviction, clear, partial promotion, corruption, collision-safe templates, changed copies, advisory badge invalidation, renamed uploads and explicit override. Check the synthetic publication count as well as the visible queue phase.
+
+Use a separate profile to test preference persistence, cache clearing and transfer hold. Exercise the quick panel and menu content, open the file chooser and cancel it, then check the queue. Verify the signed app, status, two scans, optional storage telemetry and receiver access separately on a live installation. Never clear a live cache as a test.

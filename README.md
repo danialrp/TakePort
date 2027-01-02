@@ -11,6 +11,19 @@ Import camera clips into Finder or send photos and videos to iPhone Photos over 
 
 **Large camera imports.** TakePort resumes interrupted downloads, reuses verified previews and checks the completed copy against the original.
 
+## New in 1.8 · File management
+
+Use **Settings** (gear icon or ⌘ comma) to manage local storage and new imports. The original app folders and filenames remain the defaults.
+
+- **Smart Cache** lets you choose 10, 25, 50 or 100 GB, or keep No limit. Preload all clips, a number of recent clips, or only requested previews. Click **Apply Settings**. Right-click a clip and choose **Buffer First** to pin its priority. An open preview takes precedence. Selecting **Newest first** removes the pin.
+- **Pause Buffering** keeps partial files. **Resume Buffering** continues them. **Clear Cache** asks for confirmation, pauses buffering and clears eligible temporary media. It leaves Mac imports, iPhone originals, active previews and queued import sources alone. Ready previews still play while paused. Import can continue from partial preview bytes after checking the overlap and validating the final file.
+- **Duplicate detection** compares the content of ready previews with previous Mac imports, including files with different names. The Duplicate label is advisory. Import verifies the match again. Enable **Reuse identical Mac copies across folders** to keep one existing copy and two History entries pointing to the same file. Moving that copy affects both entries. By default each requested destination is honored.
+- **Send to iPhone** skips a matching file previously confirmed saved to Photos by this Mac for the configured phone since 1.8. Use **Send Again** for another copy. This history survives Clear Queue and cannot see deletions in Photos. Earlier sends and files saved by other apps are outside this check.
+- **Smart Organization** generates folder and filename patterns with `{project}`, `{date}`, `{app}`, `{name}` and `{take}`. Choose **Project & date** for `{project}/{date}/{app}/Take-{take}` with the original extension, or **Original names** to restore the previous layout. A blank folder pattern saves directly under the destination. Take numbers are global on this installation, starting at 001 for new assignments. Existing files stay in place.
+- **Menu bar** shows connection, available iPhone and Mac destination space, preview usage, pending requests, transfer rates and remaining signing time. Use the clapperboard to open TakePort, choose files, pause or resume transfers and open Settings. The same panel is available beside the app name. Closing the main window leaves the menu available until Quit. A pause takes effect at a safe checkpoint. Published saves may finish. Resume restores camera transfers. Click Send or Resume explicitly for outbound jobs.
+
+[Cache and duplicate troubleshooting](docs/OPERATIONS.md#file-management-in-18)
+
 ## New in 1.7 · Review your takes
 
 Open **On iPhone** and choose Grid or List. The Mac remembers the layout. When a full preview or Mac copy is available, move across the thumbnail to skim ten positions. Duration, dimensions, frame rate, codec and bitrate come from the file. HDR and Log labels require explicit metadata. You can still select and import while previews are preparing.
@@ -42,7 +55,7 @@ Upgrade the [receiver](ios/README.md) to 1.4 for segmented transfers and recover
 
 **iPhone → Mac** · Import camera recordings for Final Cut Pro or another editor.
 
-**Mac → iPhone** · Drop photos or videos into the Mac window, review the queue and send them one at a time to Photos. This direction requires [TakePort for iPhone](ios/README.md), a separate native iOS 17+ build with add-only Photos permission. With TakePort 1.7 on Mac, receiver 1.4 and Xcode Device Hub, the iPhone can stay locked after [one-time setup](ios/README.md#locked-delivery). See [device tests](VALIDATION.md).
+**Mac → iPhone** · Drop photos or videos into the Mac window, review the queue and send them one at a time to Photos. This direction requires [TakePort for iPhone](ios/README.md), a separate native iOS 17+ build with add-only Photos permission. With TakePort 1.8 on Mac, receiver 1.4 and Xcode Device Hub, the iPhone can stay locked after [one-time setup](ios/README.md#locked-delivery). See [device tests](VALIDATION.md).
 
 | iPhone apps | File types | Destination |
 |---|---|---|
@@ -159,7 +172,7 @@ After setup, check the recorded expiry and the next renewal window from the proj
 | Review before importing | Click **Preview** to prioritize a clip. Playback starts muted once the complete file passes verification. Seek, unmute or go full screen using the native controls. Ready clips can play offline. |
 | Save one clip | Choose **Import** in the list or **Import to Mac** in the player. **Cancel** withdraws a queued manual request. A partial can remain for resumption. |
 | Find an import | Open **History → Details** for the recorded path, connection and time. Use **Show in Finder** for a file that still exists. |
-| Change the destination | Use **Change folder…**. TakePort creates a subfolder per camera app for future imports. Earlier imports stay where they were saved. |
+| Change the destination | Use **Change folder…**. By default TakePort creates a subfolder per camera app for future imports. Earlier imports stay where they were saved. |
 | Import future recordings | Check **Auto-import new clips**. Only new, previously unimported versions created from that time qualify. The login agent continues while the window is closed. Unchecking it preserves explicit requests. |
 | Discard a take | Use the red trash control or **Delete from iPhone…** in the player. Verify the app, name, size and device path. **Cancel** is the default. The Mac import stays intact. |
 
@@ -222,7 +235,7 @@ For an isolated test checkout, install the development requirements after step 2
 ```sh
 uv pip install --python .venv/bin/python -r requirements-dev.txt
 .venv/bin/python -m unittest -v
-swiftc -parse-as-library -warnings-as-errors -typecheck Panel.swift SendPhotos.swift Health.swift Review.swift ReviewMedia.swift ReviewBrowser.swift -framework AVKit
+swiftc -parse-as-library -warnings-as-errors -typecheck Panel.swift SendPhotos.swift Health.swift Review.swift ReviewMedia.swift ReviewBrowser.swift Management.swift -framework AVKit
 ```
 
 | Documentation | Contents |

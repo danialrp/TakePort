@@ -11,6 +11,7 @@ import time
 from uuid import UUID
 
 import importer as imp
+from management import Receipts
 from pymobiledevice3.exceptions import AppNotInstalledError
 
 RECEIVER = 'com.danial.takeport.receiver'
@@ -155,6 +156,8 @@ async def transfer(service, job, emit, wait=180):
         await service.makedirs(stage)
     try:
         digest = await stream(service, job, path, target, emit, offset)
+        if '_verified' in job and digest != job['_verified'][1]:
+            raise Refused('File changed during upload. Check the original.')
         meta = dict(id=job['id'], name=path.name, size=job['size'], ext=ext, sha256=digest)
         if has_manifest:
             if await small_json(service, manifest) != meta:
@@ -255,13 +258,20 @@ def main():
     checking = False
     published = False
     finished = False
+    receipts = Receipts(imp.BASE)
 
     def event(phase, done=0, message=''):
         nonlocal published, finished
         if finished:
             return
-        finished = phase in ('saved', 'failed', 'unknown', 'blocked')
-        if durable and phase in ('sending','saving') and (journal / (job['id'] + '.pause')).exists():
+        finished = phase in ('saved', 'failed', 'unknown', 'blocked', 'duplicate')
+        if durable and phase=='saved' and job.get('detectDuplicates'):
+            try:
+                receipts.confirm(job['id'])
+            except Exception:
+                message = 'Saved. Local duplicate history could not be updated.'
+        if durable and phase in ('sending','saving') and (
+                (journal / (job['id'] + '.pause')).exists() or (imp.STATE/'transfer-hold').exists()):
             raise Refused('Paused. Resume from the last completed block.')
         if phase == 'saving' and durable:
             # Commit fence must precede either publication operation, even if
@@ -284,6 +294,7 @@ def main():
 
     try:
         job = json.loads(sys.stdin.readline())
+        job.pop('_verified',None)
         checking = job.get('check', False)
         durable = job.get('durable') is True
         if durable:
@@ -304,6 +315,17 @@ def main():
                 fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
             except BlockingIOError:
                 raise Refused('Updating TakePort on iPhone. Try again shortly.')
+            if durable and not checking:
+                if (imp.STATE/'transfer-hold').exists():
+                    raise Refused('Transfers paused. Resume from the menu bar.')
+                if job.get('detectDuplicates') is True:
+                    from coredevice_send import fingerprint
+                    job['_verified'] = fingerprint(Path(job['path']),job)
+                    if not receipts.prepare(job,job['_verified'][1]):
+                        event('duplicate',message='Previously saved to Photos. Choose Send Again for another copy.')
+                        return
+                    if (imp.STATE/'transfer-hold').exists():
+                        raise Refused('Transfers paused. Resume from the menu bar.')
             asyncio.run(supervised(job))
         return
     except Refused as exc:

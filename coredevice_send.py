@@ -195,7 +195,10 @@ async def send_wifi(phone, job, path, ext, emit, wait=180, *, background=False):
                     raise Unavailable('Open TakePort on iPhone or check the Device Hub connection.')
                 if heartbeat.get('direct') is not True:
                     raise Unavailable('Update TakePort on iPhone to 1.3.')
-            before, digest = await asyncio.to_thread(fingerprint, path, job)
+            before, digest = job.get('_verified') or await asyncio.to_thread(fingerprint, path, job)
+            now = path.lstat()
+            if (before.st_ino,before.st_size,before.st_mtime_ns) != (now.st_ino,now.st_size,now.st_mtime_ns):
+                raise Unavailable('Source changed before sending. Check the original.')
             segmented = background and getattr(phone, 'receiver_build', 0) >= 5
             block = min(SEGMENT, 8 * 1024**2) if job['size'] < 128 * 1024**2 else SEGMENT
             has_segments = any(n.startswith(uid + '.') and n.endswith('.tpchunk') for n in listing)

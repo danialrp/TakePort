@@ -13,6 +13,7 @@ import subprocess
 import sys
 import time
 import preview_store as store
+import management
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
@@ -56,7 +57,7 @@ def requested(key, info, already):
 
 
 def check_running():
-    if (STATE / 'paused').exists():
+    if (STATE / 'paused').exists() or (STATE / 'transfer-hold').exists():
         raise Paused()
 
 
@@ -74,6 +75,7 @@ def require_network(connection):
 def history(db):
     trash = STATE/'trashed.json'
     moved = json.loads(trash.read_text()) if trash.exists() else {}
+    matches = dict(db.execute('SELECT source, kind FROM duplicates'))
     rows = []
     for key, app, name, size, duration, transport, imported, original in db.execute(
             'SELECT i.source,app,filename,bytes,duration,transport,imported,d.path '
@@ -84,7 +86,7 @@ def history(db):
             event = {}
         rows.append(dict(id=key, app=app, name=name, size=size, seconds=duration,
                          via='Wi-Fi' if transport == 'Network' else transport,
-                         time=imported, path=dest, trash=event.get('trash')))
+                         time=imported, path=dest, trash=event.get('trash'), duplicate=matches.get(key)))
     previous = STATE/'history.json'
     if not previous.exists() or json.loads(previous.read_text()) != rows:
         write_json('history.json', rows)
@@ -176,6 +178,47 @@ async def reuse_preview(service, path, info, key, part):
     return checksum(part), duration
 
 
+def seed_partial(key, part, size):
+    """Snapshot a stopped or in-flight prefix. download checks overlap and full hash."""
+    if not store.KEY.fullmatch(key) or part.is_symlink() or part.exists():
+        return False
+    try:
+        with store.locked(STATE) as folder:
+            source = folder / (key+'.part')
+            if source.is_symlink() or not source.is_file():
+                return False
+            amount = source.stat().st_size
+            if not 0 < amount <= size or shutil.disk_usage(part.parent).free < size + RESERVE:
+                return False
+            stream = source.open('rb')
+    except (OSError,ValueError,subprocess.SubprocessError):
+        return False
+    with stream, part.open('xb') as out:
+        while amount:
+            check_running()
+            chunk = stream.read(min(CHUNK, amount))
+            if not chunk:
+                break
+            out.write(chunk)
+            amount -= len(chunk)
+        out.flush()
+        os.fsync(out.fileno())
+    return True
+
+
+async def acquire(service, path, info, key, part, permitted):
+    cached = await reuse_preview(service,path,info,key,part)
+    if cached:
+        return cached
+    seeded = seed_partial(key,part,info['st_size'])
+    try:
+        return await download(service,path,info,part,permitted)
+    except IOError:
+        if seeded and not part.exists():
+            store.discard(STATE,key)
+        raise
+
+
 def cleanup_previews(keep=None):
     try:
         store.sweep(STATE,keep)
@@ -259,6 +302,9 @@ def database():
         source TEXT PRIMARY KEY, app TEXT, filename TEXT, bytes INTEGER,
         sha256 TEXT, duration REAL, transport TEXT, imported REAL)''')
     db.execute('CREATE TABLE IF NOT EXISTS destinations (source TEXT PRIMARY KEY, path TEXT)')
+    db.execute('CREATE TABLE IF NOT EXISTS duplicates (source TEXT PRIMARY KEY, kind TEXT)')
+    db.execute('CREATE TABLE IF NOT EXISTS takes (number INTEGER PRIMARY KEY AUTOINCREMENT, source TEXT UNIQUE)')
+    db.execute('CREATE INDEX IF NOT EXISTS content_matches ON imports(bytes,sha256)')
     return db
 
 
@@ -266,8 +312,9 @@ async def sync_app(phone, serial, bundle, db, catalog=None):
     global ACTIVE_APP
     check_running()
     app = ACTIVE_APP = APPS[bundle]
-    dest = ROOT / app
-    dest.mkdir(exist_ok=True)
+    options = management.settings(STATE)
+    if options['folders'] == '{app}':
+        (ROOT / app).mkdir(exist_ok=True)
     async with await HouseArrestService.create(phone, bundle, documents_only=True) as service:
         require_network(service.service)
         transport = service.service.mux_device.connection_type
@@ -300,13 +347,25 @@ async def sync_app(phone, serial, bundle, db, catalog=None):
                 if app == 'MoviePro' and await moviepro_writing(service, path, current['st_size']):
                     LOG.info('waiting for MoviePro to finish %s', path)
                     continue
-                cached = await reuse_preview(service,path,info,key,part)
-                digest, seconds = cached or await download(service, path, info, part, permitted)
+                digest, seconds = await acquire(service,path,info,key,part,permitted)
+                match = management.verified_copy(db,info['st_size'],digest,checksum)
                 check_running()
                 if not permitted():
                     raise Paused()
-                target = publish(part, dest, Path(path).name, digest)
                 with db:
+                    if match is not None and options['reuse']:
+                        target = match
+                    else:
+                        record = db.execute('SELECT number FROM takes WHERE source=?',(key,)).fetchone()
+                        number = record[0] if record else db.execute(
+                            'INSERT INTO takes(source) VALUES(?)',(key,)).lastrowid
+                        dest, name = management.location(ROOT,options,app,Path(path).name,
+                                                         info['st_birthtime'].timestamp(),number)
+                        target = publish(part,dest,name,digest)
+                    db.execute('DELETE FROM duplicates WHERE source=?',(key,))
+                    if match is not None:
+                        db.execute('INSERT INTO duplicates VALUES(?,?)',
+                                   (key,'Reused copy' if match == target else 'Duplicate'))
                     db.execute('INSERT OR REPLACE INTO imports VALUES (?,?,?,?,?,?,?,?)',
                         (key, app, target.name, info['st_size'], digest, seconds, transport, time.time()))
                     db.execute('INSERT OR REPLACE INTO destinations VALUES (?,?)',(key,str(target)))
@@ -339,6 +398,13 @@ async def sync(db):
         require_network(phone.service)
         if not phone.paired:
             return 'unpaired', 1
+        try:
+            async with asyncio.timeout(3):
+                free = await phone.get_value('com.apple.disk_usage','TotalDataAvailable')
+                if type(free) is int and free >= 0:
+                    write_json('phone-storage.json',dict(free=free,checked=time.time()))
+        except Exception:
+            pass  # Optional storage telemetry cannot make a scan fail.
         # Take a snapshot before discovery so a new selection made mid-scan
         # cannot be discarded. Never change a selection to another version.
         previous = {f for f in STATE.glob('request-*')
@@ -386,6 +452,8 @@ def main():
             if not ROOT.is_absolute() or not ROOT.is_dir():
                 raise NotADirectoryError(ROOT)
             (ROOT/'.incoming').mkdir(exist_ok=True)
+            if (ROOT/'.incoming').is_symlink():
+                raise ValueError('Unsafe staging folder')
             db = database()
             try:
                 kind, errors = asyncio.run(sync(db))

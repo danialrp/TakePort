@@ -59,3 +59,7 @@ Read the [persistent queue contract](specs/CONTRACTS.md#persistent-queue-and-seg
 ## Visual review handoff
 
 For Mac 1.7 read [visual review](specs/CONTRACTS.md#visual-review), Review.swift, ReviewMedia.swift, ReviewBrowser.swift and the preview session in Panel.swift. Run tests/test_review.py through unittest and the native batch integration in tests/test_service.py. Test interaction with disposable media and an isolated project root. Keep thumbnails local, marks private, shortcut handling scoped and trash single-target. Never apply reviews to another version or turn review filters into scanner policy. Preserve the existing receiver and renewal baseline.
+
+## File management handoff
+
+For Mac 1.8 start with [contracts](specs/CONTRACTS.md#file-management-in-18), Management.swift, management.py, preview_store.py, prefetch.py, importer.py and both send helpers. Follow [operations](docs/OPERATIONS.md#file-management-in-18) and the [test matrix](docs/TESTING.md#release-18). The active LaunchAgent executes the checkout. Pause only for idle deployment. Treat the settings, fingerprints, cache, storage snapshot and database as private. Preserve the user hold, original filenames by default and the explicit Send requirement. Never assume a duplicate badge authorizes deletion.

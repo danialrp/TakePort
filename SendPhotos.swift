@@ -10,6 +10,8 @@ struct PhotoJob: Identifiable, Codable {
     let modified: Double
     var background = true
     var durable = true
+    var detectDuplicates: Bool? = true
+    var allowDuplicate: Bool?
     var check = false
     var phase = "queued"
     var done: Int64 = 0
@@ -37,6 +39,7 @@ struct PhotoJob: Identifiable, Codable {
 
     var status: String {
         switch phase {
+        case "duplicate": return "Duplicate"
         case "queued": return "Queued"
         case "connecting": return check ? "Checking…" : "Connecting…"
         case "sending": return done == 0 ? "Sending over Wi-Fi…" : "Sending  " + String(Int(Double(done) / Double(size) * 100)) + "%"
@@ -124,7 +127,7 @@ private struct QueueFile: Codable {
             }
             jobs = state.jobs.map { job in
                 var item = job
-                guard !["failed","saved","queued"].contains(job.phase) else { return item }
+                guard !["failed","saved","queued","duplicate"].contains(job.phase) else { return item }
                 let published = FileManager.default.fileExists(atPath:journal(job.id,"published").path)
                 if job.check || published || ["saving","unknown"].contains(job.phase) {
                     item.phase = "unknown"
@@ -171,7 +174,7 @@ private struct QueueFile: Codable {
 
     func clear() {
         guard active == nil, storageError.isEmpty else { return }
-        jobs.removeAll { ["queued","saved","failed"].contains($0.phase) }
+        jobs.removeAll { ["queued","saved","failed","duplicate"].contains($0.phase) }
         skipped = 0
         persist()
     }
@@ -239,6 +242,14 @@ private struct QueueFile: Codable {
         if panel.runModal() == .OK { add(panel.urls) }
     }
 
+    func sendAgain(_ id:String) {
+        guard active == nil, !unresolved, storageError.isEmpty,
+              let i = jobs.firstIndex(where:{$0.id == id && $0.phase == "duplicate"}) else { return }
+        jobs[i].allowDuplicate = true
+        jobs[i].phase = "queued"
+        send(resume:id)
+    }
+
     func send(check id: String? = nil, resume: String? = nil) {
         guard active == nil, storageError.isEmpty, id != nil || !unresolved else { return }
         guard destination == Self.destination(project) else {
@@ -262,6 +273,7 @@ private struct QueueFile: Codable {
                 active = key
                 meter = TransferMeter()
                 try? FileManager.default.removeItem(at:journal(key,"pause"))
+                jobs[i].detectDuplicates = true
                 jobs[i].phase = "connecting"
                 jobs[i].check = id != nil
                 jobs[i].message = ""
@@ -269,7 +281,7 @@ private struct QueueFile: Codable {
                 guard persist() else { break }
                 let result = await sendOne(jobs[i])
                 guard persist() else { break }
-                if result != "saved" && result != "failed" { break }
+                if result != "saved" && result != "failed" && result != "duplicate" { break }
             }
         }
     }
@@ -297,7 +309,7 @@ private struct QueueFile: Codable {
                 jobs[i].message = event.message
                 if event.phase != "blocked" { jobs[i].done = event.done }
                 if change { persist() }
-                if ["saved","failed","blocked","unknown"].contains(event.phase) { return event.phase }
+                if ["saved","failed","blocked","unknown","duplicate"].contains(event.phase) { return event.phase }
             }
         } catch {
             if task.isRunning { task.terminate() }
@@ -400,6 +412,9 @@ struct SendPhotos: View {
                             Text(job.status).monospacedDigit()
                             if job.phase == "unknown" {
                                 Button("Check") { queue.send(check: job.id) }.disabled(queue.active != nil)
+                            }
+                            if job.phase == "duplicate" {
+                                Button("Send Again") {queue.sendAgain(job.id)}.disabled(queue.active != nil || queue.unresolved)
                             }
                             if job.phase == "blocked" {
                                 Button("Resume") { queue.send(resume:job.id) }.disabled(queue.active != nil || queue.unresolved)

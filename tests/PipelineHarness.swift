@@ -15,6 +15,12 @@ func bytes(_ n: Int64) -> String { String(n) }
         queue.send()
         for _ in 0..<3000 where queue.active != nil { try await Task.sleep(for: .milliseconds(20)) }
         print(queue.jobs.map { $0.phase }.joined(separator: ","))
+        if ProcessInfo.processInfo.environment["TAKEPORT_TEST_SEND_AGAIN"] == "1",
+           let duplicate = queue.jobs.first(where: { $0.phase == "duplicate" }) {
+            queue.sendAgain(duplicate.id)
+            for _ in 0..<3000 where queue.active != nil { try await Task.sleep(for: .milliseconds(20)) }
+            print(queue.jobs.map { $0.phase }.joined(separator: ","))
+        }
         if let uncertain = queue.jobs.first(where: { $0.phase == "unknown" }) {
             queue.send(check: uncertain.id)
             for _ in 0..<500 where queue.active != nil { try await Task.sleep(for: .milliseconds(20)) }

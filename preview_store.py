@@ -94,3 +94,44 @@ def catalog(state):
 def require_current(state, key):
     if not any(row['id']==key for row in catalog(state)):
         raise FileNotFoundError('Preview no longer in catalog')
+
+
+def inventory(folder):
+    for path in folder.iterdir():
+        match = MEDIA.fullmatch(path.name)
+        if match and not path.is_symlink() and path.is_file():
+            stat = path.stat()
+            yield match[1], path, stat.st_size, stat.st_mtime_ns
+
+
+def trim(folder, limit, protected, wanted=None):
+    """Called under store.lock. Keep active work and evict least recently used first."""
+    files = list(inventory(folder))
+    used = sum(row[2] for row in files)
+    if not limit:
+        return used
+    reserve = 0
+    if wanted:
+        key, size = wanted
+        reserve = max(0,size-sum(n for k,_,n,_ in files if k == key))
+    for key, path, size, _ in sorted(files,key=lambda row:row[3]):
+        if used + reserve <= limit:
+            break
+        if key not in protected:
+            path.unlink(missing_ok=True)
+            used -= size
+    return used
+
+
+def plan(rows, focus, manual, count, limit):
+    """Reserve full sizes up front so background prefetch cannot evict itself in a loop."""
+    ranked = sorted(rows,key=lambda r:(r['id']!=focus,r['id']!=manual,-r['time']))
+    result = []
+    remaining = limit
+    for row in ranked:
+        if count >= 0 and len(result) >= count and row['id'] not in (focus, manual):
+            continue
+        if not limit or remaining >= row['size']:
+            result.append(row)
+            remaining -= row['size']
+    return result

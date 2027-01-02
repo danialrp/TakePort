@@ -189,3 +189,49 @@ class Agent(unittest.TestCase):
         self.files.fread=AsyncMock(return_value=b'')
         with self.assertRaisesRegex(IOError,'unexpected read length'):
             asyncio.run(imp.download(self.files,'clip.mov',self.files.info,self.dest/'empty.part'))
+
+    def test_project_and_renamed_duplicate(self):
+        config = self.state/'management.json'
+        config.write_text(json.dumps(dict(project='Demo',folders='{project}/{date}/{app}',
+                                         filename='Take-{take}',reuse=True)))
+        with patch.object(imp,'verify',return_value=2):
+            self.assertEqual(imp.main(),0)
+            first=self.read('clips.json')[0]
+            (self.state/('request-'+first['id'])).touch()
+            self.assertEqual(imp.main(),0)
+            saved=Path(self.read('history.json')[0]['path'])
+            self.assertEqual(saved.name,'Take-001.mov')
+            self.assertEqual(saved.parent.name,first['app'])
+            self.assertEqual(saved.parent.parent.name,'2025-01-01')
+            self.assertEqual(saved.parent.parent.parent,self.dest/'Demo')
+            self.files.listdir.return_value=['renamed.mov']
+            self.assertEqual(imp.main(),0)
+            second=self.read('clips.json')[0]
+            (self.state/('request-'+second['id'])).touch()
+            self.assertEqual(imp.main(),0)
+            latest=self.read('history.json')[0]
+            self.assertEqual(latest['duplicate'],'Reused copy')
+            self.assertEqual(Path(latest['path']),saved)
+            self.assertEqual(len(list(self.dest.rglob('*.mov'))),1)
+            saved.write_bytes(b'!'*len(self.files.data))
+            self.files.listdir.return_value=['third.mov']
+            self.assertEqual(imp.main(),0)
+            (self.state/('request-'+self.read('clips.json')[0]['id'])).touch()
+            self.assertEqual(imp.main(),0)
+            latest=self.read('history.json')[0]
+            self.assertIsNone(latest['duplicate'])
+            self.assertEqual(Path(latest['path']).name,'Take-002.mov')
+            self.assertEqual(saved.read_bytes(),b'!'*len(self.files.data))
+
+    def test_storage_and_invalid_preferences_preserve_queue(self):
+        self.phone.get_value=AsyncMock(return_value=123456)
+        self.assertEqual(imp.main(),0)
+        self.assertEqual(self.read('phone-storage.json')['free'],123456)
+        self.phone.get_value.side_effect=TimeoutError()
+        self.assertEqual(imp.main(),0)
+        flag=self.state/('request-'+self.read('clips.json')[0]['id'])
+        flag.touch()
+        (self.state/'management.json').write_text('{"folders":"../unsafe"}')
+        self.assertEqual(imp.main(),1)
+        self.assertTrue(flag.exists())
+        self.assertFalse((self.root/'unsafe').exists())
