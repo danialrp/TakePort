@@ -13,3 +13,5 @@ For Mac 1.8 use the [file management handoff](AGENTS.md#file-management-handoff)
 For 2.0 follow the [Shared files handoff](AGENTS.md#shared-files-handoff). Test both native queues and the receiver with its embedded Share extension. Keep Files and Photos publication separate.
 
 For Mac 2.1 use the [editing handoff](AGENTS.md#editing-handoff). Include EditDesk.swift in Mac builds. Exercise both cached and imported inputs with synthetic media and check the actual rendered files.
+
+For the 2.1 maintenance update, check the [Shared recovery contract](specs/CONTRACTS.md#shared-recovery-when-finder-discovery-is-empty). Run tests.test_files with the native Files harness, including absent, wired and mixed discovery. Verify the app never replays publication or switches a transfer mid-job. Review the [build 16 regressions](docs/TESTING.md#build-16-regressions) for queue scope and editing precision.

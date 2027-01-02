@@ -19,7 +19,6 @@ func stamp(_ t:Double)->String {String(t)}
         try fm.createSymbolicLink(at:base.appendingPathComponent(".venv/bin/python"),
                                   withDestinationURL:URL(fileURLWithPath:CommandLine.arguments[1]))
         let config=base.appendingPathComponent("device.json")
-        try Data(#"{"serial":"fixture"}"#.utf8).write(to:config)
         let helper="""
         import json,sys,pathlib
         job=json.loads(sys.stdin.readline())
@@ -29,11 +28,20 @@ func stamp(_ t:Double)->String {String(t)}
         else:
             assert job['action'] in ('send','get')
             print(json.dumps(dict(phase='progress',done=1)))
-            print(json.dumps(dict(phase='complete',location=job['name'])))
+            print(json.dumps(dict(phase='complete',location=job['name'],done=job['size'])))
         """
         try Data(helper.utf8).write(to:base.appendingPathComponent("shared_files.py"))
         let docs=["A.pdf","B.mp3"].map{base.appendingPathComponent($0)}
         for url in docs { try Data("test".utf8).write(to:url) }
+        let unconfigured=FileQueue(project:base)
+        unconfigured.add(docs)
+        unconfigured.receive([SharedItem(name:"from.zip",size:2,modified:1)])
+        guard unconfigured.jobs.isEmpty, !unconfigured.error.isEmpty,
+              !fm.fileExists(atPath:base.appendingPathComponent("state/files-queue.json").path) else {
+            print("FAIL Files saved jobs without a configured phone")
+            exit(1)
+        }
+        try Data(#"{"serial":"fixture"}"#.utf8).write(to:config)
         let alias=base.appendingPathComponent("link")
         try fm.createSymbolicLink(at:alias,withDestinationURL:docs[0])
         let service=FinderService()
@@ -75,10 +83,24 @@ func stamp(_ t:Double)->String {String(t)}
         precondition(queue.pending.isEmpty && queue.jobs.allSatisfy{$0.done==$0.size})
         let restored=FileQueue(project:base)
         precondition(restored.jobs.count==3 && restored.pending.isEmpty)
+        let incomplete=helper.replacingOccurrences(of:"done=job['size']",with:"done=0")
+        try Data(incomplete.utf8).write(to:base.appendingPathComponent("shared_files.py"))
+        restored.add([docs[0]])
+        restored.start()
+        try await wait(restored)
+        precondition(restored.jobs.last?.phase=="blocked")
+        restored.remove(restored.jobs.last!.id)
         try Data(#"{"serial":"different"}"#.utf8).write(to:config)
         let changed=FileQueue(project:base)
         precondition(!changed.error.isEmpty && changed.jobs.isEmpty)
+        let stored=base.appendingPathComponent("state/files-queue.json")
+        let prior=try Data(contentsOf:stored)
+        restored.add(docs)
+        restored.receive(queue.items)
+        restored.remove(restored.jobs[0].id)
         restored.clear()
+        let after=try Data(contentsOf:stored)
+        precondition(restored.jobs.count==3 && !restored.error.isEmpty && prior==after)
         print("PASS Files queue, Finder handoff, manual batch, refresh, persistence, device boundaries")
     }
 }

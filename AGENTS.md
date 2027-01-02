@@ -72,3 +72,7 @@ For 2.0 read the [Files contract](specs/CONTRACTS.md#shared-files-in-20) and [te
 ## Editing handoff
 
 For Mac 2.1 start with [editing contracts](specs/CONTRACTS.md#editing-in-21), Review.swift, ReviewBrowser.swift, Panel.swift, EditDesk.swift and edit_export.py. Read [editing tests](docs/TESTING.md#editing-acceptance-in-21). Preserve the full-import shortcut, optional automatic processing, verified source checks and no-replace publication. Keep the receiver at 2.0 for this Mac-only update. Never run test exports on private media, commit generated XML or enable Auto Proxy on a live installation for testing. Separate validation against the Apple DTD from a real editor import.
+
+For Mac 2.1 build 16, retain the queue scope and receipt checks when editing Files. Run the interrupted-publication and linked-file fixtures together. For edits, filter markers before rounding and rerun the variable-rate seek cases with a real encoder. See [build 16 regressions](docs/TESTING.md#build-16-regressions).
+
+For wireless recovery, run the Device Hub cases in tests/test_files.py. Test missing Finder discovery separately from mixed transport, lost publication acknowledgement and stale data. Reuse only the paired receiver's marked Shared folder. Check both camera folders independently after reconnection. Avoid changing pairing or resetting system services during diagnostics.

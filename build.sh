@@ -13,7 +13,7 @@ cp design/TakePort.png "$app/Contents/Resources/TakePortMark.png"
 mv state/TakePort.next "$app/Contents/MacOS/TakePort"
 python3 - "$app" <<'PY'
 import sys,plistlib,pathlib
-info=dict(CFBundleExecutable='TakePort',CFBundleName='TakePort',CFBundleIdentifier='com.danial.takeport',CFBundlePackageType='APPL',TakePortProjectRoot=str(pathlib.Path.cwd()),CFBundleVersion='15',CFBundleShortVersionString='2.1',CFBundleIconFile='TakePort.icns',LSMinimumSystemVersion='14.0',NSHighResolutionCapable=True,NSAppTransportSecurity=dict(NSAllowsLocalNetworking=True),CFBundleDevelopmentRegion="en",NSHumanReadableCopyright="by Danial Panah")
+info=dict(CFBundleExecutable='TakePort',CFBundleName='TakePort',CFBundleIdentifier='com.danial.takeport',CFBundlePackageType='APPL',TakePortProjectRoot=str(pathlib.Path.cwd()),CFBundleVersion='16',CFBundleShortVersionString='2.1',CFBundleIconFile='TakePort.icns',LSMinimumSystemVersion='14.0',NSHighResolutionCapable=True,NSAppTransportSecurity=dict(NSAllowsLocalNetworking=True),CFBundleDevelopmentRegion="en",NSHumanReadableCopyright="by Danial Panah")
 info['NSServices']=[dict(NSMenuItem={'default':'Send via TakePort'},NSMessage='sendViaTakePort',
                          NSPortName='TakePort',NSRequiredContext=dict(NSTextContent='FilePath'),NSSendTypes=['NSFilenamesPboardType','public.file-url'])]
 (pathlib.Path(sys.argv[1])/'Contents/Info.plist').write_bytes(plistlib.dumps(info))

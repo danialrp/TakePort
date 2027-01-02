@@ -38,6 +38,8 @@ Install TakePort 2.0 or later on Mac. Install TakePort 2.0 on iPhone and open it
 
 PDFs, archives, audio, images, videos and other regular files keep their original bytes. Zip folders first. Hidden files, links and subfolders are excluded. Same-name conflicts get a numbered copy when the contents differ. **Pause** keeps partial data. **Resume** checks it before continuing. Removing a queue entry only clears its local record. Finish pending jobs before clearing them.
 
+If Finder loses sight of the phone, **Files** can use Device Hub over the same paired Wi-Fi connection. This backup route checks whole files and can take longer. Pause takes effect between copies. Partial transfers started through Finder still need Finder for byte-level resume. Camera access uses Finder independently.
+
 Dropping only supported media outside **Files** opens the Photos queue. Dropping mixed file types or using the Finder service prepares a Files transfer. Sending an image to Shared leaves it in Files. To save it in the gallery, use **Send to iPhone** instead. [Setup and recovery](ios/README.md#shared-files)
 
 ## New in 1.8 · File management

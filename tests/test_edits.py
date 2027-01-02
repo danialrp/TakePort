@@ -218,6 +218,28 @@ class Editing(unittest.TestCase):
         proxy = edit.encode(timed,self.base/'proxy.mov',info,0,90,True,lambda _:None)
         self.assertEqual(proxy['start'],info['start'])
 
+    def test_variable_rate_trim_at_nonzero_offset(self):
+        src = self.base/'variable.mov'
+        subprocess.run(['ffmpeg','-v','error','-f','lavfi','-i',
+                        'testsrc2=size=480x270:rate=30000/1001:duration=2',
+                        '-vf',"select='not(eq(mod(n,7),2))'",'-fps_mode','vfr',
+                        '-c:v','mpeg4',src],check=True)
+        info = edit.probe(src)
+        end = edit.bounds(info,{})[1]
+        self.assertEqual(end,51)
+        for start in [0,7,14,23]:
+            result=edit.encode(src,self.base/f'{start}.mov',info,start,end,False,lambda _:None)
+            self.assertEqual(result['frames'],end-start)
+            self.assertEqual(result['rate'],info['rate'])
+
+    def test_markers_at_trim_edges(self):
+        self.review(dict(inMS=500,outMS=1500,markers=[499,500,1499,1500],
+                         labels={'499':'before','500':'first','1499':'last','1500':'after'}))
+        root=ET.parse(self.run_job(proxies=False)/'TakePort.fcpxml')
+        for path in ['event/asset-clip/marker','.//spine/asset-clip/marker']:
+            self.assertEqual([(node.get('value'),node.get('start')) for node in root.findall(path)],
+                             [('first','0s'),('last','23/24s')])
+
     def test_portrait_rotation(self):
         portrait=self.base/'portrait.mov'
         subprocess.run(['ffmpeg','-v','error','-display_rotation:v:0','90','-i',self.movie,'-c','copy',portrait],check=True)
@@ -235,6 +257,21 @@ class TimeMath(unittest.TestCase):
         info = dict(rate=rate,duration=Fraction(300))
         self.assertEqual(edit.bounds(info,dict(inMS=start,outMS=end)),(first,first+count))
         self.assertEqual(Fraction(edit.seconds(count,rate)[:-1])*rate,count)
+
+    @given(st.integers(0,2000),st.sampled_from([24,25,30,50,60,120]))
+    def test_marker_membership_before_frame_rounding(self,point,fps):
+        rate=Fraction(fps)
+        info=dict(rate=rate,width=320,height=180,duration=Fraction(1),start=0,channels=[],color=None)
+        review=dict(inMS=500,outMS=1500,markers=[point])
+        row=dict(name='Clip',info=info,review=review,media=Path('/fixture.mov'),
+                 first=round(rate/2),end=round(3*rate/2),rate=rate)
+        root=ET.fromstring(edit.document('Project',[row]))
+        markers=root.findall('.//marker')
+        self.assertEqual(len(markers),2 if 500<=point<1500 else 0)
+        for marker in markers:
+            position=Fraction(marker.get('start')[:-1])
+            self.assertTrue(0<=position<1)
+            self.assertEqual((position*rate).denominator,1)
 
     def test_drop_frame_timecode(self):
         self.assertEqual(edit.timecode('01:00:00;00',Fraction(30000,1001)),107892)

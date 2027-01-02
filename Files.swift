@@ -87,8 +87,16 @@ private struct FileEvent:Decodable {
         } catch {writable=false; self.error="The saved Files queue is unreadable or belongs to another iPhone. The original is preserved."}
     }
 
-    @discardableResult private func persist()->Bool {
+    private func configured() -> Bool {
         guard writable else {return false}
+        guard !destination.isEmpty, destination==Self.identity(project) else {
+            error="Check your paired device configuration and reopen TakePort."
+            return false
+        }
+        return true
+    }
+    @discardableResult private func persist()->Bool {
+        guard configured() else {return false}
         do {
             try FileManager.default.createDirectory(at:state,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
             try JSONEncoder().encode(jobs).write(to:store,options:.atomic)
@@ -97,7 +105,7 @@ private struct FileEvent:Decodable {
         } catch {writable=false;self.error="Cannot save the Files queue. Check disk space and reopen TakePort.";return false}
     }
     func add(_ urls:[URL]) {
-        guard writable else {return}
+        guard configured() else {return}
         var paths=Set(pending.compactMap(\.path))
         var count=0
         for url in urls {
@@ -109,7 +117,7 @@ private struct FileEvent:Decodable {
         persist()
     }
     func receive(_ selected:[SharedItem]) {
-        guard writable else {return}
+        guard configured() else {return}
         for item in selected where FileJob.allowed(item.name) {
             if pending.contains(where:{$0.action=="get" && $0.name==item.name}) {continue}
             jobs.append(FileJob(id:UUID().uuidString,action:"get",name:item.name,size:item.size,
@@ -126,13 +134,13 @@ private struct FileEvent:Decodable {
         if picker.runModal() == .OK {add(picker.urls)}
     }
     func remove(_ id:String) {
-        guard active==nil,writable,jobs.contains(where:{$0.id==id}) else {return}
+        guard active==nil,configured(),jobs.contains(where:{$0.id==id}) else {return}
         try? FileManager.default.removeItem(at:pauseFile(id))
         jobs.removeAll{$0.id==id}
         persist()
     }
     func clear() {
-        guard active==nil,writable else {return}
+        guard active==nil,configured() else {return}
         jobs.removeAll{$0.phase=="complete"}
         persist()
     }
@@ -143,10 +151,7 @@ private struct FileEvent:Decodable {
     }
     func refresh() { start(list:true) }
     func start(list:Bool=false,only:String?=nil) {
-        guard active==nil,writable,!held else {return}
-        guard !destination.isEmpty, destination==Self.identity(project) else {
-            error="Check your paired device configuration and reopen TakePort."; return
-        }
+        guard active==nil,configured(),!held else {return}
         let batch=list ? ["list"] : pending.filter{only==nil || only==$0.id}.map(\.id)
         guard let first=batch.first else {return}
         active=first
@@ -155,7 +160,7 @@ private struct FileEvent:Decodable {
         Task {
             defer {active=nil;pausing=false}
             for id in batch {
-                guard !held,!pausing,destination==Self.identity(project) else {break}
+                guard !held,!pausing,configured() else {break}
                 active=id
                 meter=TransferMeter()
                 if id=="list" {
@@ -195,7 +200,8 @@ private struct FileEvent:Decodable {
             }
         } catch { if process.isRunning {process.terminate()} }
         if let i=index {
-            if terminal?.phase=="complete",let path=terminal?.location {
+            if terminal?.phase=="complete",terminal?.done==jobs[i].size,
+               let path=terminal?.location,!path.isEmpty {
                 jobs[i].phase="complete"
                 jobs[i].done=jobs[i].size
                 jobs[i].location=path

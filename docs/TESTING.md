@@ -18,7 +18,7 @@ state/bench/files "$PWD/.venv/bin/python"
 zsh -n build.sh
 ```
 
-On a live installation, also run `.venv/bin/python tools/doctor.py`. The automated suite uses local fixtures and simulated devices. The native player benchmark and the live device checks are separate. Coverage includes the ten named Python modules. It does not measure SwiftUI, the installer, the doctor or real device behavior.
+On a live installation, also run `.venv/bin/python tools/doctor.py`. The automated suite uses local fixtures and simulated devices. The native player benchmark and the live device checks are separate. Coverage includes the named Python modules. It does not measure SwiftUI, the installer, the doctor or real device behavior.
 
 | Test entry point | Regression risks |
 |---|---|
@@ -116,3 +116,11 @@ For an authorized live check, use a unique synthetic file. Confirm Network only,
 Run .venv/bin/python -m unittest -v tests.test_edits. The suite compiles tests/EditHarness.swift with the native model and exercises the real worker with synthetic camera media. Cover legacy reviews, invalid ranges, labeled markers, frame-rate arithmetic, drop-frame timecode, rotated video, silent and audio tracks, mixed sequences, missing previews, changed imports, cancellation, space and exclusive publication.
 
 For an independent structure check use the [Apple FCPXML 1.10 DTD](https://developer.apple.com/documentation/professional-video-applications/document-type-definition) outside the repository. Run xmllint --noout --dtdvalid /path/to/FCPXML.dtd /path/to/TakePort.fcpxml. Verify that every original and proxy URL resolves and that the timeline has no gaps. Check marker positions, browser ratings and keywords. A DTD check cannot establish editor compatibility. Where available, import a synthetic project in Final Cut Pro, switch between proxy and original media, check sync and review metadata, and record the result separately.
+
+### Build 16 regressions
+
+Exercise a missing phone profile and a profile change between opening Files and editing the queue. Ensure neither changes the saved queue. Inject an incomplete byte count into a completion event and a same-content receipt for an unrelated name. Interrupt a download after hard-link publication, then resume. Verify that only the verified staging name is removed. A linked file with different bytes must remain intact.
+
+Render a variable-rate source from several seek positions through its final frame. Compare decoded frame counts with the requested interval. Check markers one millisecond before In and Out, at both boundaries and across generated frame rates in both browser and timeline. Use synthetic media for cancellation during a live encode.
+
+For recovery, run the Device Hub cases in tests.test_files. Test missing Finder discovery, a wired device, mixed transports, a changed source, a linked stage, insufficient space, mismatched downloads, pause, and a lost acknowledgement. For an authorized device run, confirm the marked Shared folder, verify a synthetic upload by receipt and independent readback, then compare the downloaded bytes. Check camera discovery separately after Finder returns.

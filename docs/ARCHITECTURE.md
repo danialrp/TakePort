@@ -97,6 +97,8 @@ Panel routes drops to the existing Photos queue or a separate FileQueue. FinderS
 
 The Mac uses the paired receiver's Documents service over Wi-Fi. On iPhone the app creates a marked Shared directory, handles file imports and publishes verified uploads in the foreground or via a background fetch. The Share extension runs in its own sandbox and asks the user for that folder through a document picker. This works without an App Group entitlement. The Mac only lists the first directory level. A refresh is read-only. See the [transfer contract](../specs/CONTRACTS.md#shared-files-in-20).
 
+The Files worker chooses its wireless route before it touches file data. Network AFC is preferred for resumable transfers. If the configured phone stays absent from Finder discovery, HubExchange uses the existing Device Hub checks for the same paired receiver. It verifies the Shared marker, makes a private upload snapshot, and reads back the published file. For downloads, it compares two independent reads because the whole-file route lacks an AFC checksum operation. Both routes use the same local publication and collision rules. Camera operations retain their original network-only Documents sessions.
+
 ## Local editing
 
 ReviewStore persists decisions by clip version. TrimBar edits the current player range. EditSetup presents a fixed snapshot of the selection. EditDesk is shared across the main window, player and History. It starts one local worker and consumes newline JSON progress asynchronously. The scanner, Photos queue, Shared service and iPhone app have no editing responsibilities.

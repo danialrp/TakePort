@@ -207,8 +207,12 @@ def document(title, rows):
         if review.get('stars'):
             ET.SubElement(library,'keyword',value=f"TakePort {review['stars']} of 5",start=start,duration=duration)
         for n,point in enumerate(review.get('markers',[]),1):
-            frame = round(Fraction(point,1000)*row['rate'])
-            if row['first'] <= frame < row['end']:
+            # Filter in milliseconds before quantizing. A marker just before Out
+            # belongs to the last frame, even when it rounds up to the boundary.
+            if (review.get('inMS',0) <= point and
+                    (point < review['outMS'] if 'outMS' in review else
+                     Fraction(point,1000)*row['rate'] < row['end'])):
+                frame = max(row['first'],round(Fraction(point,1000)*row['rate']))
                 relative = min(length-1,round((frame-row['first'])*rate/row['rate']))
                 label = review.get('labels',{}).get(str(point),'').strip() or f'Marker {n}'
                 for target in (library,edit):
@@ -233,7 +237,9 @@ def encode(src, target, info, first, end, proxy, progress):
     if proxy and re.fullmatch(r'[0-9]{2}:[0-9]{2}:[0-9]{2}[:;][0-9]{2}',info['tc']):
         args += ['-timecode',info['tc']]
     width,height = [max(2,n//4*2) if proxy else (n+1)//2*2 for n in (info['width'],info['height'])]
-    args += ['-vf',f'fps={rate},scale={width}:{height}',
+    # Input seeking on a variable-rate track can leave a gap before its
+    # first decoded frame. Align video with the requested audio start.
+    args += ['-vf',f'fps={rate}:start_time=0:eof_action=pass,scale={width}:{height}',
              '-progress','pipe:1','-nostats',str(target)]
     with subprocess.Popen(args,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True) as proc:
         try:

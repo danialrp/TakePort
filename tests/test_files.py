@@ -113,6 +113,194 @@ class Exchange(unittest.TestCase):
         self.assertEqual(self.perform(download)['location'],str(out))
         self.assertFalse(partial.exists())
 
+    def test_unrelated_receipt_name_with_equal_content(self):
+        target=self.root/'different.bin'
+        target.write_bytes(self.file.read_bytes())
+        meta=dict(name=target.name,size=self.job['size'],id=self.job['id'],
+                  sha256=hashlib.sha256(target.read_bytes()).hexdigest())
+        self.stage.with_suffix('.receipt').write_text(json.dumps(meta))
+        with self.assertRaises(f.Problem):
+            self.perform(self.job)
+        self.assertNotIn('complete',[e[0] for e in self.events])
+
+    def test_resume_after_interrupted_local_publication(self):
+        self.native(self.file)
+        item,=self.perform(dict(action='list'))['items']
+        job=dict(action='get',id=str(uuid4()).upper(),**item)
+        root=f.destination(self.base)
+        part=root/('.tp-'+job['id']+'.partial')
+        part.write_bytes(self.file.read_bytes())
+        (root/self.file.name).write_bytes(b'keep')
+        target=root/'clip (1).bin'
+        target.hardlink_to(part)
+        self.assertEqual(self.perform(job)['location'],str(target))
+        self.assertFalse(part.exists())
+        self.assertEqual(target.read_bytes(),self.file.read_bytes())
+        self.assertEqual((root/self.file.name).read_bytes(),b'keep')
+        self.assertEqual(len(list(root.iterdir())),2)
+
+    def test_linked_partial_never_truncates_other_files(self):
+        self.native(self.file)
+        item,=self.perform(dict(action='list'))['items']
+        job=dict(action='get',id=str(uuid4()).upper(),**item)
+        root=f.destination(self.base)
+        part=root/('.tp-'+job['id']+'.partial')
+        target=root/self.file.name
+        target.write_bytes(b'1234567890')
+        part.hardlink_to(target)
+        with self.assertRaises(f.Problem):
+            self.perform(job)
+        self.assertEqual(target.read_bytes(),b'1234567890')
+        self.assertTrue(part.exists())
+
+    def hub(self):
+        phone=f.CoreDevice('fixture',f.RECEIVER,f.ROOT)
+        async def listing():
+            result={}
+            for p in self.root.iterdir():
+                st=p.lstat()
+                result[p.name]=dict(resources=dict(isSymbolicLink=p.is_symlink(),isDirectory=p.is_dir()),
+                    metadata=dict(size=st.st_size,lastModDate=datetime.fromtimestamp(
+                        st.st_mtime,timezone.utc).isoformat(timespec='milliseconds')))
+            return result
+        async def files(action,kind,*args,**kwargs):
+            if (action,kind)==('info','files'):
+                self.assertIn("name == 'Shared'",args)
+                return dict(files=[dict(name='Shared',resources=dict(isDirectory=True,isSymbolicLink=False))])
+            self.assertEqual((action,kind),('copy','from'))
+            name=args[1].removeprefix('Documents/Shared/')
+            self.assertEqual(name,Path(name).name)
+            with Path(args[3]).open('xb') as out:
+                out.write((self.root/name).read_bytes())
+        async def write(path,name,timeout):
+            self.assertTrue(name.startswith('.tp-'))
+            self.assertEqual(name,Path(name).name)
+            with (self.root/name).open('xb') as out:
+                out.write(path.read_bytes())
+        phone.files=AsyncMock(side_effect=files)
+        phone.listing=listing
+        phone.write=AsyncMock(side_effect=write)
+        phone.wake=AsyncMock(side_effect=self.native)
+        self.x=f.HubExchange(phone,self.base,lambda phase,**data:self.events.append((phase,data)))
+        return phone
+
+    def test_device_hub_native_roundtrip_and_confirmation(self):
+        phone=self.hub()
+        (self.root/self.file.name).write_bytes(b'keep')
+        sent=self.perform(self.job)
+        self.assertEqual(sent['location'],'clip (1).bin')
+        self.assertEqual(self.perform(self.job),sent)
+        self.assertEqual(phone.write.await_count,2)
+        phone.wake.assert_awaited_once()
+        entries=self.perform(dict(action='list'))['items']
+        self.assertEqual(len(entries),2)
+        item=next(v for v in entries if v['name']==sent['location'])
+        download=dict(action='get',id=str(uuid4()).upper(),**item)
+        out=Path(self.perform(download)['location'])
+        self.assertEqual(out.read_bytes(),self.file.read_bytes())
+        self.assertEqual((self.root/self.file.name).read_bytes(),b'keep')
+        (self.root/item['name']).write_bytes(b'x'*item['size'])
+        with self.assertRaises(f.Problem):
+            self.perform(self.job)
+        self.assertEqual(phone.write.await_count,2)
+
+    def test_device_hub_refuses_links_markers_and_partial_replacement(self):
+        phone=self.hub()
+        self.stage.write_bytes(b'abc')
+        with self.assertRaises(f.Problem):
+            self.perform(self.job)
+        self.assertEqual(self.stage.read_bytes(),b'abc')
+        self.stage.unlink()
+        self.stage.symlink_to(self.file)
+        with self.assertRaises(f.Problem):
+            self.perform(self.job)
+        self.phone.path(f.MARK).write_bytes(b'Unexpected')
+        with self.assertRaises(f.Problem):
+            self.perform(self.job)
+        phone.write.assert_not_awaited()
+
+    def test_device_hub_checks_both_reads_and_preserves_partial(self):
+        phone=self.hub()
+        self.native(self.file)
+        item,=self.perform(dict(action='list'))['items']
+        job=dict(action='get',id=str(uuid4()).upper(),**item)
+        root=f.destination(self.base)
+        part=root/('.tp-'+job['id']+'.partial')
+        part.write_bytes(b'abc')
+        with self.assertRaises(f.Problem):
+            self.perform(job)
+        self.assertEqual(part.read_bytes(),b'abc')
+        part.unlink()
+        read=self.x.read
+        async def corrupt(name,target,size):
+            await read(name,target,size)
+            if target.name=='check':
+                target.write_bytes(b'x'*size)
+        self.x.read=corrupt
+        with self.assertRaises(f.Problem):
+            self.perform(job)
+        self.assertEqual(list(root.iterdir()),[])
+
+    def test_device_hub_pause_and_verify_before_publication(self):
+        phone=self.hub()
+        control=self.base/('file-pause-'+self.job['id'])
+        control.touch()
+        with self.assertRaisesRegex(f.Problem,'Paused'):
+            self.perform(self.job)
+        control.unlink()
+        self.stage.write_bytes(b'x'*self.job['size'])
+        with self.assertRaisesRegex(f.Problem,'does not match'):
+            self.perform(self.job)
+        phone.write.assert_not_awaited()
+        self.stage.write_bytes(self.file.read_bytes())
+        self.assertEqual(self.perform(self.job)['location'],self.file.name)
+        self.assertEqual(phone.write.await_count,1)
+        self.assertTrue(phone.write.await_args.args[1].endswith('.publish'))
+
+    def test_device_hub_missing_space_and_stale_listing(self):
+        phone=self.hub()
+        self.native(self.file)
+        item,=self.perform(dict(action='list'))['items']
+        job=dict(action='get',id=str(uuid4()).upper(),**item)
+        with patch.object(f.shutil,'disk_usage',return_value=SimpleNamespace(free=0)):
+            for request in [job,self.job]:
+                with self.assertRaisesRegex(f.Problem,'Free space'):
+                    self.perform(request)
+        phone.write.assert_not_awaited()
+        job['modified']+=1
+        with self.assertRaisesRegex(f.Problem,'changed'):
+            self.perform(job)
+
+    def test_device_hub_after_lost_publication_ack(self):
+        phone=self.hub()
+        write=phone.write.side_effect
+        async def lost(path,name,timeout):
+            await write(path,name,timeout)
+            if name.endswith('.publish'):
+                raise TimeoutError()
+        phone.write.side_effect=lost
+        with self.assertRaises(TimeoutError):
+            self.perform(self.job)
+        self.assertEqual(self.perform(self.job)['location'],self.file.name)
+        self.assertEqual(phone.write.await_count,2)
+        self.assertEqual(self.native(),[self.file.name])
+
+    def test_only_absent_finder_permits_device_hub(self):
+        (self.base/'device.json').write_text('{"serial":"fixture"}')
+        request=dict(action='list',destination=hashlib.sha256(b'fixture').hexdigest())
+        with patch.object(f.imp,'BASE',self.base),patch.object(f,'CoreDevice') as hub, \
+                patch.object(f.HubExchange,'perform',AsyncMock()) as run, \
+                patch.object(f.asyncio,'sleep',AsyncMock()),patch.object(f.imp,'list_devices',AsyncMock()) as devices:
+            for kinds in [['USB'],['USB','Network']]:
+                devices.return_value=[SimpleNamespace(serial='fixture',connection_type=k) for k in kinds]
+                with self.assertRaises(f.Problem):
+                    asyncio.run(f.run(request))
+            hub.assert_not_called()
+            devices.return_value=[]
+            asyncio.run(f.run(request))
+            hub.assert_called_once_with('fixture',f.RECEIVER,f.ROOT)
+            run.assert_awaited_once_with(request)
+
     def test_native_share_copies_and_isolates(self):
         self.assertEqual(self.native(self.file),[self.file.name])
         self.assertEqual(len(self.native(self.file)),2)
@@ -176,6 +364,23 @@ class Exchange(unittest.TestCase):
                 with self.assertRaises(f.Problem):
                     asyncio.run(f.run(dict(action='list',destination=identity)))
 
+    def test_files_discovery_rechecks_only_missing_devices(self):
+        def device(kind):
+            return SimpleNamespace(serial='fixture',connection_type=kind)
+        for replies,error in [
+                ([[],[],[]],'Finder'),
+                ([[],[device('USB')]],'cable'),
+                ([[device('USB'),device('Network')]],'cable'),
+                ([[],[device('Network')]],None)]:
+            devices=AsyncMock(side_effect=replies)
+            with patch.object(f.imp,'list_devices',devices),patch.object(f.asyncio,'sleep',AsyncMock()):
+                if error:
+                    with self.assertRaisesRegex(f.Problem,error):
+                        asyncio.run(f.require_discovery('fixture'))
+                else:
+                    asyncio.run(f.require_discovery('fixture'))
+                self.assertEqual(devices.await_count,len(replies))
+
     def test_failed_or_missing_receipt(self):
         self.x.wake = AsyncMock(side_effect=OSError())
         with patch.object(f.asyncio,'sleep',AsyncMock()),self.assertRaises(f.Problem):
@@ -216,6 +421,9 @@ class Boundaries(unittest.TestCase):
             alt=f.alternate(name,n)
             self.assertTrue(f.name_ok(alt))
             self.assertNotEqual(name,alt)
+            self.assertTrue(f.publication_name(name,alt))
+            self.assertTrue(f.publication_name(name,name))
+            self.assertFalse(f.publication_name(alt,name))
 
     def test_dual_signing_checks_both_profiles(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -111,3 +111,9 @@ A Mac login job can renew a configured Personal Team iPhone receiver automatical
 - Renew the reviewed receiver in place on the configured paired iPhone. Require an idle inbox, a valid signature, more than 72 hours of remaining validity and a strictly later expiration. Preserve outstanding media jobs and reject a changed installation.
 - Expose local status and the next window. On persistent failure within 36 hours of expiry, request a notification at most every 12 hours. A person may need to resolve Apple Account or Keychain prompts.
 - Allow removal of the renewal job independently of camera imports, saved files and the installed receiver.
+
+## 2.1 maintenance acceptance
+
+Files must preserve queued work across a temporary loss or change of the configured phone. Resume must handle a completed download interrupted during publication without overwriting another file. Editing must retain markers just inside a trim, exclude markers just outside it and verify the full requested frame count for variable-rate input.
+
+When Finder has no entry for the configured phone, offer Shared transfers over the paired Device Hub connection. Refuse wired and mixed routes. Keep the existing start and pause controls. Verify the destination before reporting success, preserve unfinished AFC copies, and keep camera access independent from Shared and Photos availability.
